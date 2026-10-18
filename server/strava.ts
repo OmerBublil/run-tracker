@@ -9,10 +9,11 @@ const API = "https://www.strava.com/api/v3";
 /** Strava sport types that count as a run. Walks are left out on purpose. */
 const RUN_TYPES = new Set(["Run", "TrailRun", "VirtualRun"]);
 
+// Trimmed: a space pasted along with a key makes Strava reject it with no useful message.
 const env = () => ({
-  clientId: process.env.STRAVA_CLIENT_ID ?? "",
-  clientSecret: process.env.STRAVA_CLIENT_SECRET ?? "",
-  redirectUri: process.env.STRAVA_REDIRECT_URI || null,
+  clientId: (process.env.STRAVA_CLIENT_ID ?? "").trim(),
+  clientSecret: (process.env.STRAVA_CLIENT_SECRET ?? "").trim(),
+  redirectUri: process.env.STRAVA_REDIRECT_URI?.trim() || null,
 });
 
 export const isConfigured = () => Boolean(env().clientId && env().clientSecret);
