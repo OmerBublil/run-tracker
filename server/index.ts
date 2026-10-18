@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { networkInterfaces } from "node:os";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -100,14 +101,14 @@ app.put("/api/workouts/:id/log", (req, res) => {
 
 const pendingStates = new Set<string>();
 
-app.get("/api/strava/connect", (_req, res) => {
+app.get("/api/strava/connect", (req, res) => {
   if (!strava.isConfigured()) {
     res.status(400).send("Set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET in .env first.");
     return;
   }
   const state = randomBytes(16).toString("hex");
   pendingStates.add(state);
-  res.redirect(strava.authorizeUrl(state));
+  res.redirect(strava.authorizeUrl(state, `${req.protocol}://${req.get("host")}`));
 });
 
 app.get(
@@ -152,6 +153,10 @@ app.get(
   }),
 );
 
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
   res.status(500).json({ error: err.message });
@@ -165,7 +170,18 @@ if (process.env.NODE_ENV === "production" && existsSync(dist)) {
 }
 
 const port = Number(process.env.API_PORT ?? 4100);
+/** Addresses a phone on the same Wi-Fi can use. */
+function lanAddresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((n) => n && n.family === "IPv4" && !n.internal)
+    .map((n) => n!.address);
+}
+
 app.listen(port, () => {
   console.log(`API on http://localhost:${port} (data in ${DATA_DIR})`);
+  if (process.env.NODE_ENV === "production") {
+    for (const ip of lanAddresses()) console.log(`From your phone on the same Wi-Fi: http://${ip}:${port}`);
+  }
   if (!strava.isConfigured()) console.log("Strava not configured: copy .env.example to .env and fill it in.");
 });

@@ -9,7 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:lan": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"vite --host\"",
+    "serve": "vite build && npm start",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

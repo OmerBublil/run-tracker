@@ -262,7 +262,8 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.75rem max(16px, calc((100vw - 1120px) / 2));
+  padding: max(0.75rem, env(safe-area-inset-top)) max(16px, calc((100vw - 1120px) / 2), env(safe-area-inset-right))
+    0.75rem max(16px, calc((100vw - 1120px) / 2), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
   border-block-end: 1px solid var(--line);
@@ -298,7 +299,8 @@ a {
 .page {
   max-inline-size: 1120px;
   margin: 0 auto;
-  padding: 1.25rem 16px 4rem;
+  padding: 1.25rem max(16px, env(safe-area-inset-right)) max(4rem, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   display: grid;
   gap: 1.25rem;
 }

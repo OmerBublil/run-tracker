@@ -12,16 +12,17 @@ const RUN_TYPES = new Set(["Run", "TrailRun", "VirtualRun"]);
 const env = () => ({
   clientId: process.env.STRAVA_CLIENT_ID ?? "",
   clientSecret: process.env.STRAVA_CLIENT_SECRET ?? "",
-  redirectUri: process.env.STRAVA_REDIRECT_URI ?? "http://localhost:5173/api/strava/callback",
+  redirectUri: process.env.STRAVA_REDIRECT_URI || null,
 });
 
 export const isConfigured = () => Boolean(env().clientId && env().clientSecret);
 
-export function authorizeUrl(state: string): string {
+/** `origin` is where the app was opened, used unless STRAVA_REDIRECT_URI pins the callback. */
+export function authorizeUrl(state: string, origin: string): string {
   const { clientId, redirectUri } = env();
   const q = new URLSearchParams({
     client_id: clientId,
-    redirect_uri: redirectUri,
+    redirect_uri: redirectUri ?? `${origin}/api/strava/callback`,
     response_type: "code",
     approval_prompt: "auto",
     scope: "read,activity:read_all",
