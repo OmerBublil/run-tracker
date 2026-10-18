@@ -1,5 +1,5 @@
 import type { Dashboard, ResolvedWorkout } from "../../shared/types.ts";
-import { KIND_LABEL, kindOf, km, stepsOf, weekRange } from "../workout-view.ts";
+import { KIND_LABEL, kindOf, km, stepsOf } from "../workout-view.ts";
 
 /** The first open workout of this week, the next one coming up, or (before a race date is set) the first one. */
 export function nextWorkout(workouts: ResolvedWorkout[]): ResolvedWorkout | null {
@@ -12,52 +12,54 @@ export function nextWorkout(workouts: ResolvedWorkout[]): ResolvedWorkout | null
 }
 
 const EYEBROW: Partial<Record<ResolvedWorkout["state"], string>> = {
-  current: "הריצה הבאה השבוע",
+  current: "הריצה הבאה",
   upcoming: "הריצה הבאה",
   unscheduled: "הריצה הראשונה בתוכנית",
 };
 
-export function NextRun({ data }: { data: Dashboard }) {
+/** The one thing to do next, big enough to read at a glance before heading out. */
+export function NextRun({ data, onOpen }: { data: Dashboard; onOpen: (w: ResolvedWorkout) => void }) {
   const w = nextWorkout(data.workouts);
-  if (!w) return null;
+  if (!w) {
+    return (
+      <section className="hero hero-done" aria-labelledby="next-run-title">
+        <p className="hero-eyebrow">סיימת</p>
+        <h2 id="next-run-title">אין עוד ריצות בתוכנית</h2>
+      </section>
+    );
+  }
   const kind = kindOf(w);
   const zone = data.plan?.hrZone;
-  const target = w.target
-    ? w.target.km != null
-      ? `${km(w.target.km)} ק״מ`
-      : `כ-${Math.round(w.target.minutes)} דקות`
-    : null;
+  const big = w.target ? (w.target.km != null ? km(w.target.km) : String(Math.round(w.target.minutes))) : null;
+  const unit = w.target ? (w.target.km != null ? "ק״מ" : "דקות") : null;
 
   return (
-    <section className={`panel next-run kind-${kind}`} aria-labelledby="next-run-title">
-      <p className="eyebrow">{EYEBROW[w.state]}</p>
-      <h2 id="next-run-title">
-        שבוע {w.week} · ריצה {w.index} · {KIND_LABEL[kind]}
-        {w.status === "optional" && <span className="tag tag-optional">אופציונלי</span>}
-      </h2>
-      <p className="next-meta">
-        {target && <span className="target-chip">יעד {target}</span>}
-        {w.weekStart && <span>{weekRange(w.weekStart)}</span>}
+    <section className={`hero kind-${kind}`} aria-labelledby="next-run-title">
+      <p className="hero-eyebrow">
+        {EYEBROW[w.state]} · שבוע {w.week}
       </p>
-      <ol className="steps">
+      <h2 id="next-run-title">
+        ריצה {w.index} · {KIND_LABEL[kind]}
+        {w.status === "optional" && <span className="hero-optional"> (אופציונלי)</span>}
+      </h2>
+      {big && (
+        <p className="hero-target">
+          <span className="hero-number">{big}</span> {unit}
+        </p>
+      )}
+      <ol className="hero-steps">
         {stepsOf(w.description).map((step, i) => (
           <li key={i}>{step}</li>
         ))}
       </ol>
-      {(w.intensity || zone) && (
-        <p className="next-hint">
-          {w.intensity}
-          {zone && kind !== "quality" && (
-            <>
-              {w.intensity ? " · " : ""}
-              טווח דופק: <bdi>{zone.min}–{zone.max}</bdi>
-            </>
-          )}
+      {zone && kind !== "quality" && (
+        <p className="hero-hint">
+          טווח דופק: <bdi>{zone.min}–{zone.max}</bdi> · לדבר במשפטים מלאים
         </p>
       )}
-      <a className="link-button" href={`#week-${w.week}`}>
-        לשבוע {w.week}
-      </a>
+      <button type="button" className="btn hero-btn" onClick={() => onOpen(w)}>
+        פרטים ותיעוד
+      </button>
     </section>
   );
 }

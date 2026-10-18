@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Dashboard, Settings } from "../shared/types.ts";
-import { api, EXPORT_URL, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
-import { Overview, Tips, UnmatchedRuns, WeekRail, WeekSection } from "./components/plan-views.tsx";
-import { NextRun } from "./components/next-run.tsx";
-import { RaceDateBanner, SettingsDialog, UploadScreen } from "./components/setup.tsx";
-import { VolumeChart } from "./components/volume-chart.tsx";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Dashboard, ResolvedWorkout, Settings } from "../shared/types.ts";
+import { api, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
+import { PlanTab } from "./components/plan-tab.tsx";
+import { ProgressTab } from "./components/progress-tab.tsx";
+import { SettingsTab, UploadScreen } from "./components/settings-tab.tsx";
+import { TodayTab } from "./components/today-tab.tsx";
+import { WorkoutSheet } from "./components/workout-sheet.tsx";
+import { daysUntil } from "./workout-view.ts";
 
 const AUTO_SYNC_AFTER_MS = 15 * 60_000;
 
@@ -14,13 +16,21 @@ const STRAVA_RETURN: Record<string, string> = {
   scope: "צריך לאשר גישה לפעילויות כדי לסנכרן ריצות.",
 };
 
+type Tab = "today" | "plan" | "progress" | "settings";
+const TABS: Tab[] = ["today", "plan", "progress", "settings"];
+const tabFromHash = (): Tab => {
+  const t = location.hash.slice(1) as Tab;
+  return TABS.includes(t) ? t : "today";
+};
+
 export function App() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const scrolled = useRef(false);
+  const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [focusWeek, setFocusWeek] = useState<number | null>(null);
 
   const run = useCallback(async (task: () => Promise<Dashboard>) => {
     try {
@@ -69,7 +79,7 @@ export function App() {
     const stravaReturn = new URLSearchParams(location.search).get("strava");
     if (stravaReturn) {
       setToast(STRAVA_RETURN[stravaReturn] ?? null);
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(null, "", location.pathname + location.hash);
     }
     void refresh(stravaReturn === "connected");
   }, [refresh]);
@@ -83,18 +93,25 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
 
+  // Tabs live in the URL hash, so the browser's back gesture moves between them.
+  useEffect(() => {
+    const onHash = () => {
+      setTab(tabFromHash());
+      setOpenId(null);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "plan") window.scrollTo(0, 0);
+  }, [tab]);
+
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
-
-  // Land on the current week the first time the plan shows.
-  useEffect(() => {
-    if (scrolled.current || !data?.currentWeek) return;
-    scrolled.current = true;
-    document.getElementById(`week-${data.currentWeek}`)?.scrollIntoView({ block: "start" });
-  }, [data?.currentWeek]);
 
   const onLog = (id: string, patch: LogPatch) => run(() => api.log(id, patch));
   const onSettings = (patch: Partial<Settings>) => void run(() => api.settings(patch));
@@ -102,12 +119,17 @@ export function App() {
     void run(async () => {
       const d = await api.uploadPlan(file);
       setToast(`נטענה התוכנית: ${d.workouts.length} אימונים`);
-      setSettingsOpen(false);
+      location.hash = "today";
       return d;
     });
+  const openWorkout = (w: ResolvedWorkout) => setOpenId(w.id);
+  const showWeek = (week: number) => {
+    setFocusWeek(week);
+    location.hash = "plan";
+  };
 
   if (!data) {
-    return <main className="loading">{error ? <ErrorNote message={error} /> : "טוען…"}</main>;
+    return <main className="loading">{error ? <ErrorNote message={error} /> : <span className="spinner" aria-label="טוען" />}</main>;
   }
   if (!data.plan) {
     return (
@@ -118,93 +140,143 @@ export function App() {
     );
   }
 
-  const plan = data.plan;
-  const weeks = [...new Set(data.workouts.map((w) => w.week))];
+  const open = openId ? (data.workouts.find((w) => w.id === openId) ?? null) : null;
 
   return (
-    <>
-      <a className="skip-link" href={data.currentWeek ? `#week-${data.currentWeek}` : "#weeks"}>
-        דילוג לאימוני השבוע
-      </a>
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <h1>{plan.name}</h1>
-        </div>
-        <div className="topbar-actions">
-          <StravaButton data={data} syncing={syncing} onSync={() => void sync()} />
-          <a className="btn ghost hide-sm" href={EXPORT_URL} download>
-            ייצוא
-          </a>
-          <button type="button" className="btn ghost" onClick={() => setSettingsOpen(true)}>
-            הגדרות
-          </button>
-        </div>
-      </header>
+    <div className="app">
+      <Header data={data} tab={tab} syncing={syncing} onSync={() => void sync()} />
 
-      <main className="page">
+      <main className="page" id="main">
         {error && <ErrorNote message={error} onClose={() => setError(null)} />}
-        {!data.settings.raceDate && <RaceDateBanner settings={data.settings} onSave={onSettings} />}
-        <Overview data={data} />
-        <div className="focus-row">
-          <NextRun data={data} />
-          <VolumeChart workouts={data.workouts} currentWeek={data.currentWeek} />
-        </div>
-        <WeekRail workouts={data.workouts} currentWeek={data.currentWeek} />
-        <UnmatchedRuns data={data} onLog={onLog} />
-        <Tips data={data} />
-        <div id="weeks" className="weeks">
-          {weeks.map((week) => (
-            <WeekSection
-              key={week}
-              week={week}
-              info={plan.weeks.find((w) => w.week === week)}
-              workouts={data.workouts.filter((w) => w.week === week)}
-              data={data}
-              isCurrent={week === data.currentWeek}
-              onLog={onLog}
-            />
-          ))}
-        </div>
-        <p className="disclaimer">זו תוכנית התחלתית ולא מרשם רפואי. בכאב חריג, סחרחורת או כאב בחזה עוצרים ומתייעצים.</p>
+        {tab === "today" && <TodayTab data={data} onOpen={openWorkout} onLog={onLog} onSettings={onSettings} />}
+        {tab === "plan" && <PlanTab data={data} focusWeek={focusWeek} onOpen={openWorkout} />}
+        {tab === "progress" && <ProgressTab data={data} onWeek={showWeek} />}
+        {tab === "settings" && (
+          <SettingsTab
+            data={data}
+            onSettings={onSettings}
+            onFile={onFile}
+            onDisconnect={() => void run(api.disconnect)}
+            onRemovePlan={() => void run(api.removePlan)}
+          />
+        )}
       </main>
 
-      <SettingsDialog
-        data={data}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onSettings={onSettings}
-        onFile={onFile}
-        onDisconnect={() => void run(api.disconnect)}
-        onRemovePlan={() => void run(api.removePlan)}
-      />
+      <TabBar tab={tab} />
+
+      <WorkoutSheet workout={open} data={data} onLog={onLog} onClose={() => setOpenId(null)} />
+
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className="toast">{toast}</div>}
       </div>
-    </>
+    </div>
   );
 }
 
-function StravaButton({ data, syncing, onSync }: { data: Dashboard; syncing: boolean; onSync: () => void }) {
+const TITLES: Record<Tab, string> = { today: "היום", plan: "התוכנית", progress: "התקדמות", settings: "הגדרות" };
+
+function Header({ data, tab, syncing, onSync }: { data: Dashboard; tab: Tab; syncing: boolean; onSync: () => void }) {
+  const raceIn = data.settings.raceDate ? daysUntil(data.settings.raceDate) : null;
+  const lastWeek = data.workouts.at(-1)?.week ?? 0;
+  const sub =
+    tab === "today"
+      ? [
+          data.currentWeek ? `שבוע ${data.currentWeek} מתוך ${lastWeek}` : data.plan?.name,
+          raceIn != null && raceIn >= 0 ? (raceIn === 0 ? "המרוץ היום!" : `עוד ${raceIn} ימים למרוץ`) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : data.plan?.name;
+
+  return (
+    <header className="topbar">
+      <div className="topbar-text">
+        <h1>{TITLES[tab]}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      <SyncButton data={data} syncing={syncing} onSync={onSync} />
+    </header>
+  );
+}
+
+function SyncButton({ data, syncing, onSync }: { data: Dashboard; syncing: boolean; onSync: () => void }) {
   const { strava } = data;
   if (!strava.configured) return null;
   if (!strava.connected) {
     return (
-      <a className="btn strava" href={STRAVA_CONNECT_URL}>
+      <a className="btn strava small" href={STRAVA_CONNECT_URL}>
         חיבור לסטרבה
       </a>
     );
   }
   const last = strava.lastSyncAt
-    ? new Intl.DateTimeFormat("he-IL", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "numeric" }).format(
-        new Date(strava.lastSyncAt),
-      )
+    ? new Intl.DateTimeFormat("he-IL", { hour: "2-digit", minute: "2-digit" }).format(new Date(strava.lastSyncAt))
     : null;
   return (
-    <button type="button" className="btn strava" onClick={onSync} disabled={syncing} aria-busy={syncing}>
-      {syncing ? "מסנכרן…" : "סנכרון"}
-      {last && !syncing && <small className="hide-sm"> · {last}</small>}
+    <button
+      type="button"
+      className={`sync-btn${syncing ? " spinning" : ""}`}
+      onClick={onSync}
+      disabled={syncing}
+      aria-label={syncing ? "מסנכרן עם סטרבה" : `סנכרון עם סטרבה${last ? `, אחרון ב-${last}` : ""}`}
+    >
+      <Icon name="sync" />
+      {last && !syncing && <span className="sync-time">{last}</span>}
     </button>
+  );
+}
+
+const TAB_ITEMS: { tab: Tab; label: string; icon: IconName }[] = [
+  { tab: "today", label: "היום", icon: "today" },
+  { tab: "plan", label: "תוכנית", icon: "plan" },
+  { tab: "progress", label: "התקדמות", icon: "progress" },
+  { tab: "settings", label: "הגדרות", icon: "settings" },
+];
+
+function TabBar({ tab }: { tab: Tab }) {
+  return (
+    <nav className="tabbar" aria-label="ניווט ראשי">
+      {TAB_ITEMS.map((item) => (
+        <a key={item.tab} href={`#${item.tab}`} className="tab" aria-current={tab === item.tab ? "page" : undefined}>
+          <Icon name={item.icon} />
+          <span>{item.label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+type IconName = "today" | "plan" | "progress" | "settings" | "sync";
+
+const ICONS: Record<IconName, ReactNode> = {
+  // sun: "today"
+  today: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
+  plan: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
+    </>
+  ),
+  progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.8l1.6 2.4 2.8-.6.6 2.8 2.4 1.6-1.2 2.6 1.2 2.6-2.4 1.6-.6 2.8-2.8-.6L12 21.2l-1.6-2.4-2.8.6-.6-2.8-2.4-1.6L5.8 12 4.6 9.4 7 7.8l.6-2.8 2.8.6z" />
+    </>
+  ),
+  sync: <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2" />,
+};
+
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {ICONS[name]}
+    </svg>
   );
 }
 

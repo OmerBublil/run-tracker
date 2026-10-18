@@ -25,7 +25,8 @@ function column(x: number, y: number, w: number, h: number): string {
 export function VolumeChart({ workouts, currentWeek }: { workouts: ResolvedWorkout[]; currentWeek: number | null }) {
   const { weeks, pace } = useMemo(() => weeklyVolume(workouts), [workouts]);
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
+  // Starts narrow so the first render never pushes the layout wider than a phone; the observer sets the real width.
+  const [width, setWidth] = useState(300);
   const [hover, setHover] = useState<number | null>(null);
 
   useLayoutEffect(() => {

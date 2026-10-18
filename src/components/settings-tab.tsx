@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import type { Dashboard, Settings } from "../../shared/types.ts";
 import { EXPORT_URL, STRAVA_CONNECT_URL } from "../api.ts";
 
@@ -21,9 +21,9 @@ export function PlanDropzone({ onFile, compact = false }: { onFile: (file: File)
       onDragLeave={() => setOver(false)}
       onDrop={drop}
     >
-      <p>{compact ? "גררו לכאן קובץ Excel חדש" : "גררו לכאן את קובץ התוכנית (Excel)"}</p>
+      <p className="drag-hint">{compact ? "גררו לכאן קובץ Excel חדש, או" : "גררו לכאן את קובץ התוכנית (Excel), או"}</p>
       <button type="button" className="btn primary" onClick={() => input.current?.click()}>
-        בחירת קובץ
+        {compact ? "העלאת קובץ Excel" : "בחירת קובץ Excel"}
       </button>
       <input
         ref={input}
@@ -92,55 +92,36 @@ function RaceDateField({ settings, onSave }: { settings: Settings; onSave: (patc
 
 interface SettingsProps {
   data: Dashboard;
-  open: boolean;
-  onClose: () => void;
   onSettings: (patch: Partial<Settings>) => void;
   onFile: (file: File) => void;
   onDisconnect: () => void;
   onRemovePlan: () => void;
 }
 
-export function SettingsDialog({ data, open, onClose, onSettings, onFile, onDisconnect, onRemovePlan }: SettingsProps) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-
+export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePlan }: SettingsProps) {
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby="settings-title">
-      <header className="dialog-head">
-        <h2 id="settings-title">הגדרות</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="סגירה">
-          ✕
-        </button>
-      </header>
-
-      <section>
-        <h3>מרוץ ושבועות</h3>
+    <>
+      <section className="card" aria-labelledby="set-race">
+        <h2 id="set-race">מרוץ ושבועות</h2>
         <RaceDateField settings={data.settings} onSave={onSettings} />
       </section>
 
-      <section>
-        <h3>סטרבה</h3>
+      <section className="card" aria-labelledby="set-strava">
+        <h2 id="set-strava">סטרבה</h2>
         <StravaSetup data={data} onDisconnect={onDisconnect} />
       </section>
 
-      <section>
-        <h3>התוכנית</h3>
-        <p className="muted">
-          העלאת גרסה מעודכנת שומרת את התיעוד שלך: הוא נשמר לפי שבוע ומספר אימון.
-        </p>
+      <section className="card" aria-labelledby="set-plan">
+        <h2 id="set-plan">התוכנית</h2>
+        <p className="card-note">{data.plan?.name}. העלאת גרסה מעודכנת שומרת את התיעוד שלך.</p>
         <PlanDropzone onFile={onFile} compact />
-        <div className="actions">
-          <a className="btn ghost" href={EXPORT_URL} download>
+        <div className="stack">
+          <a className="btn ghost block" href={EXPORT_URL} download>
             ייצוא ל-Excel עם התוצאות
           </a>
           <button
             type="button"
-            className="btn danger"
+            className="btn danger block"
             onClick={() => {
               if (confirm("למחוק את התוכנית ואת כל התיעוד הידני? ריצות סטרבה יישארו.")) onRemovePlan();
             }}
@@ -149,7 +130,16 @@ export function SettingsDialog({ data, open, onClose, onSettings, onFile, onDisc
           </button>
         </div>
       </section>
-    </dialog>
+
+      <section className="card" aria-labelledby="set-iphone">
+        <h2 id="set-iphone">באייפון</h2>
+        <p className="card-note">
+          בספארי: כפתור השיתוף ← <strong>הוספה למסך הבית</strong>. האפליקציה תיפתח במסך מלא, כמו אפליקציה רגילה.
+        </p>
+      </section>
+
+      <p className="disclaimer">זו תוכנית התחלתית ולא מרשם רפואי. בכאב חריג, סחרחורת או כאב בחזה עוצרים ומתייעצים.</p>
+    </>
   );
 }
 
@@ -181,14 +171,14 @@ function StravaSetup({ data, onDisconnect }: { data: Dashboard; onDisconnect: ()
   }
   if (!strava.connected) {
     return (
-      <a className="btn strava" href={STRAVA_CONNECT_URL}>
+      <a className="btn strava block" href={STRAVA_CONNECT_URL}>
         התחברות לסטרבה
       </a>
     );
   }
   return (
-    <div className="actions">
-      <span>מחובר{strava.athleteName ? ` בתור ${strava.athleteName}` : ""}</span>
+    <div className="strava-connected">
+      <span>✓ מחובר{strava.athleteName ? ` בתור ${strava.athleteName}` : ""}</span>
       <button type="button" className="btn ghost" onClick={onDisconnect}>
         ניתוק
       </button>
