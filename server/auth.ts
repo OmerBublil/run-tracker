@@ -35,6 +35,13 @@ export function verifySession(token: string | undefined, now = Date.now()): bool
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/** Constant-time comparison for tokens carried in addresses. */
+export function sameToken(given: unknown, expected: string): boolean {
+  if (typeof given !== "string") return false;
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
 export function passwordMatches(given: unknown): boolean {
   if (typeof given !== "string") return false;
   const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -89,9 +96,11 @@ export function logout(req: Request, res: Response) {
 
 /** Paths under /api that work without a session. */
 const PUBLIC = new Set(["/health", "/session", "/login"]);
+/** Paths that check their own token instead of a session. */
+const TOKEN_GUARDED = /^\/calendar\//;
 
 export function requireSession(req: Request, res: Response, next: NextFunction) {
-  if (PUBLIC.has(req.path) || isAuthenticated(req)) {
+  if (PUBLIC.has(req.path) || TOKEN_GUARDED.test(req.path) || isAuthenticated(req)) {
     next();
     return;
   }

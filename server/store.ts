@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +35,8 @@ export interface Db {
   /** Approved changes to workouts, by workout id; the uploaded plan itself is never rewritten. */
   planEdits: Record<string, PlanEdit>;
   coach: CoachState | null;
+  /** Random tokens and keys made on first use (see secret()). */
+  secrets: Record<string, string>;
 }
 
 /**
@@ -51,6 +54,7 @@ const empty = (): Db => ({
   strava: { tokens: null, athleteName: null, lastSyncAt: null },
   planEdits: {},
   coach: null,
+  secrets: {},
 });
 
 const withDefaults = (stored: Partial<Db> | null): Db => ({ ...empty(), ...stored });
@@ -117,6 +121,20 @@ export function save(mutate: (db: Db) => void): Db {
     renameSync(tmp, dbFile());
   }
   return db;
+}
+
+/**
+ * A long random token kept with the data, made the first time it is asked for. Used where a
+ * password cannot be: calendar feeds and the iPhone Shortcut carry it in the address.
+ */
+export function secret(name: string): string {
+  const existing = load().secrets[name];
+  if (existing) return existing;
+  const value = randomBytes(24).toString("base64url");
+  save((db) => {
+    db.secrets[name] = value;
+  });
+  return value;
 }
 
 /** Resolves once every change so far is stored; throws if the last write failed. */

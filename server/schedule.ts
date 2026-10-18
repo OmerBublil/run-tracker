@@ -1,4 +1,5 @@
 import {
+  DEFAULT_RUN_DAYS,
   EARLY_START_DAYS,
   type Activity,
   type Plan,
@@ -22,6 +23,13 @@ export interface ScheduleResult {
   workouts: ResolvedWorkout[];
   unmatched: Activity[];
   currentWeek: number | null;
+}
+
+/** The day of run `index` (1-based) in the week starting `weekStart`. */
+export function plannedDay(weekStart: string, index: number, settings: Settings): string {
+  const days = settings.runDays?.length ? settings.runDays : DEFAULT_RUN_DAYS;
+  const offsets = days.map((d) => (d - settings.weekStartsOn + 7) % 7).sort((a, b) => a - b);
+  return addDays(weekStart, offsets[(index - 1) % offsets.length]);
 }
 
 /** Week 1's first day, counted back from the week the race falls in (the plan's last week). */
@@ -104,6 +112,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
     return {
       ...w,
       weekStart: ws,
+      plannedDate: ws ? plannedDay(ws, w.index, settings) : null,
       target: targetOf(w.description),
       state,
       activity: match?.activity ?? null,

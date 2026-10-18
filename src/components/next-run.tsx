@@ -1,5 +1,5 @@
 import type { Dashboard, ResolvedWorkout } from "../../shared/types.ts";
-import { KIND_LABEL, kindOf, km, stepsOf } from "../workout-view.ts";
+import { KIND_LABEL, kindOf, km, stepsOf, weekdayDate } from "../workout-view.ts";
 
 /** The first open workout of this week, the next one coming up, or (before a race date is set) the first one. */
 export function nextWorkout(workouts: ResolvedWorkout[]): ResolvedWorkout | null {
@@ -15,6 +15,11 @@ const EYEBROW: Partial<Record<ResolvedWorkout["state"], string>> = {
   current: "הריצה הבאה",
   upcoming: "הריצה הבאה",
   unscheduled: "הריצה הראשונה בתוכנית",
+};
+
+const todayLocal = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 
 /** The one thing to do next, big enough to read at a glance before heading out. */
@@ -36,7 +41,10 @@ export function NextRun({ data, onOpen }: { data: Dashboard; onOpen: (w: Resolve
   return (
     <section className={`hero kind-${kind}`} aria-labelledby="next-run-title">
       <p className="hero-eyebrow">
-        {EYEBROW[w.state]} · שבוע {w.week}
+        {w.plannedDate && w.plannedDate === todayLocal()
+          ? "הריצה של היום"
+          : `${EYEBROW[w.state]}${w.plannedDate ? ` · ${weekdayDate(w.plannedDate)}` : ""}`}{" "}
+        · שבוע {w.week}
       </p>
       <h2 id="next-run-title">
         ריצה {w.index} · {KIND_LABEL[kind]}

@@ -1753,3 +1753,27 @@ code {
 .coach .messages {
   padding-block-end: 0.25rem;
 }
+
+/* ---------- Run days ---------- */
+
+.day-picker {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-block-start: 0.6rem;
+}
+.day {
+  min-block-size: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.day.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}

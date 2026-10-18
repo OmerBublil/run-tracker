@@ -27,7 +27,11 @@ export function WorkoutRow({ workout: w, onOpen }: { workout: ResolvedWorkout; o
         </span>
       </span>
       <span className={`row-chip chip-${w.state}`}>
-        {w.state === "done" && result ? weekdayDate(result.date) : STATE_LABEL[w.state]}
+        {w.state === "done" && result
+          ? weekdayDate(result.date)
+          : (w.state === "current" || w.state === "upcoming") && w.plannedDate
+            ? weekdayDate(w.plannedDate)
+            : STATE_LABEL[w.state]}
       </span>
       <span className="row-chevron" aria-hidden="true">
         ‹

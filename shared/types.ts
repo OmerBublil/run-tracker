@@ -104,7 +104,12 @@ export interface WorkoutLog {
 export interface Settings {
   raceDate: string | null; // YYYY-MM-DD
   weekStartsOn: 0 | 1; // 0 = Sunday, 1 = Monday
+  /** Weekdays (0 = Sunday) the week's runs go on, in order: run 1 on the first, and so on. */
+  runDays?: number[];
 }
+
+/** Sunday, Tuesday and Friday: an easy day between runs and the long run on the weekend. */
+export const DEFAULT_RUN_DAYS = [0, 2, 5];
 
 export interface StravaState {
   configured: boolean;
@@ -117,6 +122,8 @@ export type ResolvedState = "done" | "skipped" | "missed" | "current" | "upcomin
 
 export interface ResolvedWorkout extends Workout {
   weekStart: string | null;
+  /** The day this workout is planned for, from the run days setting. */
+  plannedDate: string | null;
   target: Target | null;
   state: ResolvedState;
   activity: Activity | null;

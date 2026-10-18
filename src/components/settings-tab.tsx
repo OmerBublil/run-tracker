@@ -1,6 +1,6 @@
-import { useRef, useState, type DragEvent } from "react";
-import type { Dashboard, Settings } from "../../shared/types.ts";
-import { EXPORT_URL, STRAVA_CONNECT_URL } from "../api.ts";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import { DEFAULT_RUN_DAYS, type Dashboard, type Settings } from "../../shared/types.ts";
+import { api, EXPORT_URL, STRAVA_CONNECT_URL } from "../api.ts";
 
 export function PlanDropzone({ onFile, compact = false }: { onFile: (file: File) => void; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
@@ -96,6 +96,74 @@ function RaceDateField({ settings, onSave }: { settings: Settings; onSave: (patc
   );
 }
 
+const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+const DAY_FULL = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+
+function RunDays({ settings, onSave }: { settings: Settings; onSave: (patch: Partial<Settings>) => void }) {
+  const days = settings.runDays?.length ? settings.runDays : DEFAULT_RUN_DAYS;
+  const order = [0, 1, 2, 3, 4, 5, 6].map((i) => (i + settings.weekStartsOn) % 7);
+  return (
+    <div className="day-picker" role="group" aria-label="ימי ריצה">
+      {order.map((d) => {
+        const on = days.includes(d);
+        return (
+          <button
+            key={d}
+            type="button"
+            className={`day${on ? " on" : ""}`}
+            aria-pressed={on}
+            aria-label={`יום ${DAY_FULL[d]}`}
+            onClick={() => {
+              const next = on ? days.filter((x) => x !== d) : [...days, d];
+              if (next.length) onSave({ runDays: next });
+            }}
+          >
+            {DAY_NAMES[d]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CalendarLink() {
+  const [url, setUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    api.links().then((l) => setUrl(l.calendar), () => setUrl(null));
+  }, []);
+  if (!url) return null;
+  const webcal = url.replace(/^https?:/, "webcal:");
+  const local = /\/\/(localhost|127\.)/.test(url);
+  return (
+    <section className="card" aria-labelledby="set-cal">
+      <h2 id="set-cal">ביומן</h2>
+      <p className="card-note">
+        כל האימונים מופיעים ביומן בימי הריצה, עם השלבים והיעד, ומתעדכנים לבד (כל שעה בערך) כשמשהו משתנה.
+      </p>
+      <div className="stack">
+        <a className="btn primary block" href={webcal}>
+          הרשמה ליומן
+        </a>
+        <button
+          type="button"
+          className="btn ghost block"
+          onClick={() =>
+            void navigator.clipboard.writeText(url).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            })
+          }
+        >
+          {copied ? "הקישור הועתק" : "העתקת הקישור"}
+        </button>
+      </div>
+      {local && <p className="card-note">הכתובת הזאת עובדת רק במחשב הזה. באייפון היא תעבוד אחרי שהאתר יעלה לאינטרנט.</p>}
+      <p className="card-note">הקישור פרטי: מי שמחזיק בו רואה את התוכנית, אז לא לשתף.</p>
+    </section>
+  );
+}
+
 interface SettingsProps {
   data: Dashboard;
   onSettings: (patch: Partial<Settings>) => void;
@@ -113,6 +181,14 @@ export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePl
         <h2 id="set-race">מרוץ ושבועות</h2>
         <RaceDateField settings={data.settings} onSave={onSettings} />
       </section>
+
+      <section className="card" aria-labelledby="set-days">
+        <h2 id="set-days">ימי ריצה</h2>
+        <p className="card-note">באילו ימים בשבוע רצים. ריצה 1 נופלת על היום הראשון, ריצה 2 על השני, וכן הלאה.</p>
+        <RunDays settings={data.settings} onSave={onSettings} />
+      </section>
+
+      <CalendarLink />
 
       <section className="card" aria-labelledby="set-strava">
         <h2 id="set-strava">סטרבה</h2>

@@ -17,6 +17,7 @@ const w = (
   rule: "",
   status,
   weekStart: null,
+  plannedDate: null,
   target,
   state: done ? "done" : "upcoming",
   activity: null,

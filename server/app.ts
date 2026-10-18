@@ -4,13 +4,14 @@ import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { Dashboard, Plan, PlanEdit, Settings, WorkoutLog } from "../shared/types.ts";
-import { authRequired, isAuthenticated, login, logout, requireSession } from "./auth.ts";
+import { authRequired, isAuthenticated, login, logout, requireSession, sameToken } from "./auth.ts";
 import { coachConfigured, coachTurn, coachView, decideProposal, resetCoach, type CoachEvent } from "./coach.ts";
 import { addDays, localToday } from "./dates.ts";
 import { exportWorkbook } from "./export.ts";
 import { parsePlan } from "./plan-parser.ts";
 import { planStart, resolveSchedule } from "./schedule.ts";
-import { flushStore, load, save } from "./store.ts";
+import { buildCalendar } from "./calendar.ts";
+import { flushStore, load, save, secret } from "./store.ts";
 import * as strava from "./strava.ts";
 
 /** The plan with approved coach changes in place; each changed workout keeps its original text. */
@@ -94,12 +95,28 @@ export function createApp() {
   app.get("/api/session", (req, res) => {
     res.json({ required: authRequired(), authenticated: isAuthenticated(req) });
   });
+  // Calendar apps cannot log in, so the feed is guarded by a secret token in its address instead.
+  app.get("/api/calendar/:token.ics", (req, res) => {
+    if (!sameToken(req.params.token, secret("feedToken"))) {
+      res.status(404).send("Not found");
+      return;
+    }
+    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache");
+    res.send(buildCalendar(dashboard(), `${req.protocol}://${req.get("host")}/`));
+  });
   app.post("/api/login", login);
   app.post("/api/logout", logout);
   app.use("/api", requireSession);
 
   app.get("/api/dashboard", (_req, res) => {
     res.json(dashboard());
+  });
+
+  /** Addresses that carry a token, for the settings screen (signed-in users only). */
+  app.get("/api/links", (req, res) => {
+    const base = `${req.protocol}://${req.get("host")}`;
+    res.json({ calendar: `${base}/api/calendar/${secret("feedToken")}.ics` });
   });
 
   app.post(
@@ -140,6 +157,10 @@ export function createApp() {
       save((db) => {
         if (body.raceDate !== undefined) db.settings.raceDate = validRaceDate(body.raceDate);
         if (body.weekStartsOn === 0 || body.weekStartsOn === 1) db.settings.weekStartsOn = body.weekStartsOn;
+        if (Array.isArray(body.runDays)) {
+          const days = [...new Set(body.runDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))];
+          if (days.length) db.settings.runDays = days;
+        }
       });
       await saved(res);
     }),
