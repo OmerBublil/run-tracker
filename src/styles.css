@@ -1840,3 +1840,51 @@ code {
   color: var(--ink);
   font-size: 1rem;
 }
+
+/* ---------- Readiness ---------- */
+
+.readiness-badge {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.badge-good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.badge-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.badge-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.readiness-tiles {
+  margin-block-start: 0.6rem;
+}
+.readiness-tiles dd {
+  font-size: 1rem;
+}
+.health-shortcut summary {
+  display: flex;
+  align-items: center;
+  min-block-size: 32px;
+  cursor: pointer;
+  list-style: none;
+}
+.health-shortcut summary::-webkit-details-marker {
+  display: none;
+}
+.health-shortcut summary::after {
+  content: "▾";
+  margin-inline-start: auto;
+  color: var(--ink-3);
+}
+.health-shortcut[open] summary::after {
+  content: "▴";
+}
+.health-shortcut .btn {
+  margin-block-start: 0.6rem;
+}

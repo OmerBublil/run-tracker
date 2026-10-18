@@ -93,6 +93,13 @@ export function statusText(d: Dashboard, today: string): string {
     lines.push("", "Approved changes to upcoming workouts:");
     for (const w of edited) lines.push(`- ${w.id}: "${w.description}" (was "${w.originalDescription}")`);
   }
+  if (d.readiness) {
+    const r = d.readiness;
+    lines.push(
+      "",
+      `This morning (Apple Health): HRV ${r.today.hrv ?? "-"} ms (baseline ${r.baseline.hrv?.toFixed(0) ?? "not enough days"}), resting HR ${r.today.restingHr ?? "-"} (baseline ${r.baseline.restingHr?.toFixed(0) ?? "not enough days"}), sleep ${r.today.sleepHours?.toFixed(1) ?? "-"} h -> readiness ${r.level}${r.reasons.length ? ` (${r.reasons.join("; ")})` : ""}`,
+    );
+  }
   if (d.unmatched.length) {
     lines.push("", "Runs not matched to any workout:");
     for (const a of d.unmatched) lines.push(`- ${a.startLocal.slice(0, 10)} ${(a.distanceM / 1000).toFixed(2)} km ${mmss(a.movingS)} min`);

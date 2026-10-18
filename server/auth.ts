@@ -97,7 +97,7 @@ export function logout(req: Request, res: Response) {
 /** Paths under /api that work without a session. */
 const PUBLIC = new Set(["/health", "/session", "/login"]);
 /** Paths that check their own token instead of a session. */
-const TOKEN_GUARDED = /^\/calendar\//;
+const TOKEN_GUARDED = /^\/(calendar|readiness)\//;
 
 export function requireSession(req: Request, res: Response, next: NextFunction) {
   if (PUBLIC.has(req.path) || TOKEN_GUARDED.test(req.path) || isAuthenticated(req)) {

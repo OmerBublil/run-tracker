@@ -1,4 +1,5 @@
 import type { HrHistogram } from "./heart-rate.ts";
+import type { ReadinessAssessment } from "./readiness.ts";
 import type { Segment, Series } from "./segments.ts";
 import type { Target } from "./targets.ts";
 
@@ -139,6 +140,8 @@ export interface Dashboard {
   settings: Settings;
   /** True when the server has APP_PASSWORD set, so the app can offer to sign out. */
   authRequired: boolean;
+  /** This morning's readiness, when the Shortcut has sent today's numbers. */
+  readiness: ReadinessAssessment | null;
   strava: StravaState;
   workouts: ResolvedWorkout[];
   unmatched: Activity[];

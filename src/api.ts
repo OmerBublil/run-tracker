@@ -34,7 +34,7 @@ export const api = {
   log: (id: string, patch: LogPatch) => call<Dashboard>(`/workouts/${id}/log`, json("PUT", patch)),
   sync: () => call<Dashboard & { synced: number }>("/strava/sync", { method: "POST" }),
   disconnect: () => call<Dashboard>("/strava/disconnect", { method: "POST" }),
-  links: () => call<{ calendar: string }>("/links"),
+  links: () => call<{ calendar: string; readiness: string }>("/links"),
 };
 
 export type CoachStreamEvent =

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Pool } from "pg";
+import type { ReadinessEntry } from "../shared/readiness.ts";
 import type { Activity, CoachProposal, Plan, PlanEdit, Settings, WorkoutLog } from "../shared/types.ts";
 
 export interface StravaTokens {
@@ -37,6 +38,8 @@ export interface Db {
   coach: CoachState | null;
   /** Random tokens and keys made on first use (see secret()). */
   secrets: Record<string, string>;
+  /** Morning Apple Health numbers by date, sent by the iPhone Shortcut. */
+  readiness: Record<string, ReadinessEntry>;
 }
 
 /**
@@ -55,6 +58,7 @@ const empty = (): Db => ({
   planEdits: {},
   coach: null,
   secrets: {},
+  readiness: {},
 });
 
 const withDefaults = (stored: Partial<Db> | null): Db => ({ ...empty(), ...stored });

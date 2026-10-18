@@ -164,6 +164,65 @@ function CalendarLink() {
   );
 }
 
+/** How to send this morning's Apple Health numbers with the Shortcuts app. Tested by hand only. */
+function HealthShortcut() {
+  const [url, setUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    api.links().then((l) => setUrl(l.readiness), () => setUrl(null));
+  }, []);
+  if (!url) return null;
+  return (
+    <details className="card health-shortcut">
+      <summary>
+        <h2>נתוני שינה ודופק מהשעון</h2>
+      </summary>
+      <p className="card-note">
+        סטרבה לא מעבירה שינה, HRV ודופק במנוחה. קיצור באייפון יכול לשלוח אותם כל בוקר, ואז מופיע כרטיס "מוכנות" במסך
+        היום, והמאמן מתחשב בהם.
+      </p>
+      <button
+        type="button"
+        className="btn ghost block"
+        onClick={() =>
+          void navigator.clipboard.writeText(url).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          })
+        }
+      >
+        {copied ? "הכתובת הועתקה" : "העתקת הכתובת לקיצור"}
+      </button>
+      <ol className="setup-list">
+        <li>
+          באפליקציית <strong>קיצורים</strong>: קיצור חדש.
+        </li>
+        <li>
+          פעולה <strong>חיפוש דגימות בריאות</strong> (Find Health Samples): סוג <em>השתנות קצב הלב (HRV)</em>, תאריך התחלה
+          ביום האחרון, מיון מהחדש לישן, הגבלה ל-1. אחריה <strong>קבלת פרטים של דגימת בריאות</strong> ← <em>ערך</em>.
+        </li>
+        <li>אותו דבר עם <em>דופק במנוחה</em> (Resting Heart Rate).</li>
+        <li>
+          לשינה: חיפוש דגימות מסוג <em>ניתוח שינה</em> (Sleep Analysis) ביום האחרון, שהערך שלהן <em>ישן</em> (Asleep, או
+          Core/Deep/REM), ואז <strong>קבלת פרטים</strong> ← <em>משך</em>, ו<strong>חישוב סטטיסטיקה</strong> ← <em>סכום</em>.
+        </li>
+        <li>
+          פעולה <strong>קבלת תוכן של URL</strong>: מדביקים את הכתובת שהועתקה, שיטה <em>POST</em>, גוף בקשה <em>JSON</em> עם
+          שלושה שדות: <code dir="ltr">hrv</code>, <code dir="ltr">restingHr</code>, <code dir="ltr">sleep</code> (כל
+          אחד מהערכים שלמעלה).
+        </li>
+        <li>
+          בלשונית <strong>אוטומציה</strong>: אוטומציה אישית ← שעה ביום (למשל 07:00, כל יום) ← הפעלת הקיצור ← בלי לשאול.
+        </li>
+      </ol>
+      <p className="card-note">
+        השינה יכולה להגיע בשעות, בדקות או בשניות; השרת מזהה לבד. הכתובת פרטית: מי שמחזיק בה יכול לשלוח נתונים, אז לא
+        לשתף. באייפון היא תעבוד אחרי שהאתר יעלה לאינטרנט.
+      </p>
+    </details>
+  );
+}
+
 interface SettingsProps {
   data: Dashboard;
   onSettings: (patch: Partial<Settings>) => void;
@@ -189,6 +248,8 @@ export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePl
       </section>
 
       <CalendarLink />
+
+      <HealthShortcut />
 
       <section className="card" aria-labelledby="set-strava">
         <h2 id="set-strava">סטרבה</h2>

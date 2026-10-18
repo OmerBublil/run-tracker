@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { assessReadiness, looseNumber, sleepHours } from "../shared/readiness.ts";
 import type { Dashboard, Plan, PlanEdit, Settings, WorkoutLog } from "../shared/types.ts";
 import { authRequired, isAuthenticated, login, logout, requireSession, sameToken } from "./auth.ts";
 import { coachConfigured, coachTurn, coachView, decideProposal, resetCoach, type CoachEvent } from "./coach.ts";
@@ -31,6 +32,7 @@ export function dashboard(): Dashboard {
     plan,
     settings: db.settings,
     authRequired: authRequired(),
+    readiness: assessReadiness(Object.values(db.readiness), localToday()),
     strava: {
       configured: strava.isConfigured(),
       connected: Boolean(db.strava.tokens),
@@ -105,6 +107,35 @@ export function createApp() {
     res.setHeader("Cache-Control", "no-cache");
     res.send(buildCalendar(dashboard(), `${req.protocol}://${req.get("host")}/`));
   });
+  // The iPhone Shortcut posts this morning's Apple Health numbers here; it cannot log in either.
+  app.post(
+    "/api/readiness/:token",
+    wrap(async (req, res) => {
+      if (!sameToken(req.params.token, secret("ingestToken"))) {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : localToday();
+      const entry = {
+        date,
+        hrv: looseNumber(body.hrv),
+        restingHr: looseNumber(body.restingHr ?? body.resting_hr ?? body.rhr),
+        sleepHours: sleepHours(body.sleep ?? body.sleepHours ?? body.sleepMinutes ?? body.sleepSeconds),
+      };
+      if (entry.hrv == null && entry.restingHr == null && entry.sleepHours == null) {
+        res.status(400).json({ error: "No numbers found. Send hrv, restingHr and sleep." });
+        return;
+      }
+      save((db) => {
+        db.readiness[date] = entry;
+        // Keep about four months; the baseline uses two weeks.
+        for (const d of Object.keys(db.readiness).sort().slice(0, -120)) delete db.readiness[d];
+      });
+      await flushStore();
+      res.json({ ok: true, saved: entry });
+    }),
+  );
   app.post("/api/login", login);
   app.post("/api/logout", logout);
   app.use("/api", requireSession);
@@ -116,7 +147,10 @@ export function createApp() {
   /** Addresses that carry a token, for the settings screen (signed-in users only). */
   app.get("/api/links", (req, res) => {
     const base = `${req.protocol}://${req.get("host")}`;
-    res.json({ calendar: `${base}/api/calendar/${secret("feedToken")}.ics` });
+    res.json({
+      calendar: `${base}/api/calendar/${secret("feedToken")}.ics`,
+      readiness: `${base}/api/readiness/${secret("ingestToken")}`,
+    });
   });
 
   app.post(
