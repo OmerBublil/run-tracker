@@ -1189,3 +1189,46 @@ code {
 .tone-calm strong {
   color: var(--calm);
 }
+
+/* Time in zone */
+
+.zone-split {
+  margin-block-start: 0.45rem;
+}
+.zone-bar {
+  display: flex;
+  gap: 2px;
+  block-size: 6px;
+}
+.zone-seg {
+  flex-basis: 0;
+  min-inline-size: 3px;
+  border-radius: 3px;
+}
+.seg-below {
+  background: var(--calm);
+}
+.seg-in {
+  background: var(--good);
+}
+.seg-above {
+  background: var(--warn);
+}
+.zone-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  margin: 0.3rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.zone-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.zone-key {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 2px;
+}

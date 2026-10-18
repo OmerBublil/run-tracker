@@ -1,3 +1,4 @@
+import { buildHistogram } from "../shared/heart-rate.ts";
 import type { Activity } from "../shared/types.ts";
 import { load, save, type StravaTokens } from "./store.ts";
 
@@ -84,6 +85,7 @@ interface StravaActivity {
   elapsed_time: number;
   average_heartrate?: number;
   max_heartrate?: number;
+  has_heartrate?: boolean;
 }
 
 export function toActivity(a: StravaActivity): Activity {
@@ -98,6 +100,7 @@ export function toActivity(a: StravaActivity): Activity {
     elapsedS: a.elapsed_time,
     avgHr: a.average_heartrate != null ? Math.round(a.average_heartrate) : null,
     maxHr: a.max_heartrate != null ? Math.round(a.max_heartrate) : null,
+    hasHr: Boolean(a.has_heartrate),
   };
 }
 
@@ -117,10 +120,45 @@ export async function syncActivities(afterDay: string): Promise<number> {
     if (batch.length < 200) break;
   }
   save((db) => {
-    for (const run of runs) db.activities[String(run.id)] = run;
+    // Merge so a heart-rate histogram fetched on an earlier sync is kept.
+    for (const run of runs) db.activities[String(run.id)] = { ...db.activities[String(run.id)], ...run };
     db.strava.lastSyncAt = new Date().toISOString();
   });
+  await fetchHeartRates(token);
   return runs.length;
+}
+
+/** Stream requests per sync, well inside Strava's 100 requests per 15 minutes. */
+const STREAMS_PER_SYNC = 40;
+
+interface StreamSet {
+  time?: { data: number[] };
+  heartrate?: { data: number[] };
+}
+
+/** Fetches the heart-rate stream of runs that have one and were not fetched yet, newest first. */
+async function fetchHeartRates(token: string) {
+  const pending = Object.values(load().activities)
+    .filter((a) => a.hasHr && a.hrHistogram === undefined)
+    .sort((a, b) => b.startLocal.localeCompare(a.startLocal))
+    .slice(0, STREAMS_PER_SYNC);
+  for (const a of pending) {
+    const res = await fetch(`${API}/activities/${a.id}/streams?keys=time,heartrate&key_by_type=true`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 429) break; // rate limited: the rest waits for the next sync
+    let histogram: Activity["hrHistogram"] = null;
+    if (res.ok) {
+      const streams = (await res.json()) as StreamSet;
+      if (streams.time && streams.heartrate) histogram = buildHistogram(streams.time.data, streams.heartrate.data);
+    } else if (res.status !== 404) {
+      continue; // transient error: try again next sync
+    }
+    save((db) => {
+      const stored = db.activities[String(a.id)];
+      if (stored) stored.hrHistogram = histogram;
+    });
+  }
 }
 
 export function disconnect() {

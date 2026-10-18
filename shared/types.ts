@@ -1,3 +1,4 @@
+import type { HrHistogram } from "./heart-rate.ts";
 import type { Target } from "./targets.ts";
 
 export type WorkoutStatus = "planned" | "optional";
@@ -44,6 +45,9 @@ export interface Activity {
   elapsedS: number;
   avgHr: number | null;
   maxHr: number | null;
+  hasHr?: boolean;
+  /** Filled from the heart-rate stream; null once fetched and found empty, absent until then. */
+  hrHistogram?: HrHistogram | null;
 }
 
 export interface ManualResult {

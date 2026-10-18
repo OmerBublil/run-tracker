@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { resultOf } from "../../shared/format.ts";
+import { zoneSplit, type ZoneSplit } from "../../shared/heart-rate.ts";
 import { checkTarget, type Target, type TargetCheck } from "../../shared/targets.ts";
 import type { Activity, Plan, ResolvedWorkout } from "../../shared/types.ts";
 import type { LogPatch } from "../api.ts";
@@ -203,8 +204,9 @@ interface ResultStatsProps {
 }
 
 function ResultStats({ result, check, hrZone, source, activity }: ResultStatsProps) {
+  const split = hrZone && activity?.hrHistogram ? zoneSplit(activity.hrHistogram, hrZone) : null;
   let zone: { text: string; tone: string } | null = null;
-  if (hrZone && result.avgHr != null) {
+  if (!split && hrZone && result.avgHr != null) {
     if (result.avgHr > hrZone.max) zone = { text: "מעל Zone 2", tone: "warn" };
     else if (result.avgHr < hrZone.min) zone = { text: "מתחת ל-Zone 2", tone: "calm" };
     else zone = { text: "בתוך Zone 2", tone: "good" };
@@ -237,6 +239,7 @@ function ResultStats({ result, check, hrZone, source, activity }: ResultStatsPro
           </dd>
         </div>
       </dl>
+      {split && <ZoneBar split={split} />}
       <p className="result-meta">
         {zone && <span className={`zone zone-${zone.tone}`}>{zone.text}</span>}
         {activity ? (
@@ -246,6 +249,32 @@ function ResultStats({ result, check, hrZone, source, activity }: ResultStatsPro
         ) : (
           <span>רישום ידני</span>
         )}
+      </p>
+    </div>
+  );
+}
+
+function ZoneBar({ split }: { split: ZoneSplit }) {
+  const pct = (s: number) => Math.round((s / split.total) * 100);
+  const parts = [
+    { key: "below", seconds: split.below, label: "מתחת" },
+    { key: "in", seconds: split.inZone, label: "בתוך Zone 2" },
+    { key: "above", seconds: split.above, label: "מעל" },
+  ].filter((p) => p.seconds > 0);
+  return (
+    <div className="zone-split">
+      <div className="zone-bar" aria-hidden="true">
+        {parts.map((p) => (
+          <span key={p.key} className={`zone-seg seg-${p.key}`} style={{ flexGrow: p.seconds }} />
+        ))}
+      </div>
+      <p className="zone-legend">
+        {parts.map((p) => (
+          <span key={p.key}>
+            <i className={`zone-key seg-${p.key}`} aria-hidden="true" />
+            {p.label} {pct(p.seconds)}%
+          </span>
+        ))}
       </p>
     </div>
   );
