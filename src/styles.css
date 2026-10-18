@@ -1924,3 +1924,10 @@ code {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.instant-sync {
+  display: grid;
+  gap: 0.4rem;
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--line);
+}

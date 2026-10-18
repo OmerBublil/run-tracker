@@ -32,7 +32,15 @@ export interface Db {
   settings: Settings;
   logs: Record<string, WorkoutLog>;
   activities: Record<string, Activity>;
-  strava: { tokens: StravaTokens | null; athleteName: string | null; lastSyncAt: string | null };
+  strava: {
+    tokens: StravaTokens | null;
+    athleteName: string | null;
+    lastSyncAt: string | null;
+    /** Strava's id for the connected athlete; webhook events for anyone else are ignored. */
+    athleteId?: number | null;
+    /** The webhook subscription this server created, if any. */
+    subscriptionId?: number | null;
+  };
   /** Approved changes to workouts, by workout id; the uploaded plan itself is never rewritten. */
   planEdits: Record<string, PlanEdit>;
   coach: CoachState | null;

@@ -5,13 +5,13 @@ import { load, save, type StravaTokens } from "./store.ts";
 
 const AUTH_URL = "https://www.strava.com/oauth/authorize";
 const TOKEN_URL = "https://www.strava.com/oauth/token";
-const API = "https://www.strava.com/api/v3";
+export const API = "https://www.strava.com/api/v3";
 
 /** Strava sport types that count as a run. Walks are left out on purpose. */
 const RUN_TYPES = new Set(["Run", "TrailRun", "VirtualRun"]);
 
 // Trimmed: a space pasted along with a key makes Strava reject it with no useful message.
-const env = () => ({
+export const env = () => ({
   clientId: (process.env.STRAVA_CLIENT_ID ?? "").trim(),
   clientSecret: (process.env.STRAVA_CLIENT_SECRET ?? "").trim(),
   redirectUri: process.env.STRAVA_REDIRECT_URI?.trim() || null,
@@ -37,7 +37,7 @@ interface TokenResponse {
   access_token: string;
   refresh_token: string;
   expires_at: number;
-  athlete?: { firstname?: string; lastname?: string };
+  athlete?: { id?: number; firstname?: string; lastname?: string };
 }
 
 async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
@@ -76,10 +76,11 @@ export async function exchangeCode(code: string) {
   save((db) => {
     db.strava.tokens = toTokens(t);
     db.strava.athleteName = name;
+    db.strava.athleteId = t.athlete?.id ?? null;
   });
 }
 
-async function accessToken(): Promise<string> {
+export async function accessToken(): Promise<string> {
   const tokens = load().strava.tokens;
   if (!tokens) throw new Error("Strava is not connected");
   if (tokens.expiresAt - 120 > Date.now() / 1000) return tokens.accessToken;
@@ -194,6 +195,6 @@ async function fetchStreams(token: string) {
 
 export function disconnect() {
   save((db) => {
-    db.strava = { tokens: null, athleteName: null, lastSyncAt: null };
+    db.strava = { tokens: null, athleteName: null, lastSyncAt: null, athleteId: null, subscriptionId: db.strava.subscriptionId ?? null };
   });
 }

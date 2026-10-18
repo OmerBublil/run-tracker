@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { DEFAULT_RUN_DAYS, type Dashboard, type Settings } from "../../shared/types.ts";
-import { api, EXPORT_URL, STRAVA_CONNECT_URL } from "../api.ts";
+import { api, EXPORT_URL, STRAVA_CONNECT_URL, type WebhookStatus } from "../api.ts";
 
 export function PlanDropzone({ onFile, compact = false }: { onFile: (file: File) => void; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
@@ -328,11 +328,54 @@ function StravaSetup({ data, onDisconnect }: { data: Dashboard; onDisconnect: ()
     );
   }
   return (
-    <div className="strava-connected">
-      <span>✓ מחובר{strava.athleteName ? ` בתור ${strava.athleteName}` : ""}</span>
-      <button type="button" className="btn ghost" onClick={onDisconnect}>
-        ניתוק
-      </button>
+    <>
+      <div className="strava-connected">
+        <span>✓ מחובר{strava.athleteName ? ` בתור ${strava.athleteName}` : ""}</span>
+        <button type="button" className="btn ghost" onClick={onDisconnect}>
+          ניתוק
+        </button>
+      </div>
+      <InstantSync />
+    </>
+  );
+}
+
+/** Strava's webhook: new runs arrive within a minute, without opening the app. */
+function InstantSync() {
+  const [status, setStatus] = useState<WebhookStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.webhook().then(setStatus, (e: Error) => setError(e.message));
+  }, []);
+  if (!status && !error) return null;
+  const toggle = (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    api
+      .setWebhook(on)
+      .then(setStatus, (e: Error) => setError(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="instant-sync">
+      <p className="card-note">
+        <strong>עדכון מיידי:</strong>{" "}
+        {status?.enabled
+          ? "פעיל. ריצה חדשה נקלטת תוך כדקה, והסיכום נשלח אוטומטית."
+          : "סטרבה תודיע לאפליקציה על כל ריצה חדשה, בלי לחכות לפתיחה שלה."}
+      </p>
+      {status && !status.available && <p className="card-note">{status.reason}</p>}
+      {status?.available && (
+        <button type="button" className="btn ghost block" disabled={busy} onClick={() => toggle(!status.enabled)}>
+          {status.enabled ? "כיבוי העדכון המיידי" : "הפעלת עדכון מיידי"}
+        </button>
+      )}
+      {error && (
+        <p className="error-note" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

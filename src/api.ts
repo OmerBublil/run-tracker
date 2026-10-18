@@ -17,6 +17,13 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+export interface WebhookStatus {
+  available: boolean;
+  enabled: boolean;
+  callbackUrl: string;
+  reason: string | null;
+}
+
 export type LogPatch = Partial<WorkoutLog> & { unpin?: boolean };
 
 export const api = {
@@ -34,6 +41,8 @@ export const api = {
   log: (id: string, patch: LogPatch) => call<Dashboard>(`/workouts/${id}/log`, json("PUT", patch)),
   sync: () => call<Dashboard & { synced: number }>("/strava/sync", { method: "POST" }),
   disconnect: () => call<Dashboard>("/strava/disconnect", { method: "POST" }),
+  webhook: () => call<WebhookStatus>("/strava/webhook/status"),
+  setWebhook: (on: boolean) => call<WebhookStatus>(`/strava/webhook/${on ? "enable" : "disable"}`, { method: "POST" }),
   links: () => call<{ calendar: string; readiness: string }>("/links"),
 };
 

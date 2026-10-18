@@ -13,6 +13,7 @@ import { parsePlan } from "./plan-parser.ts";
 import { planStart, resolveSchedule } from "./schedule.ts";
 import { buildCalendar } from "./calendar.ts";
 import { writeDebriefs } from "./debrief.ts";
+import * as webhook from "./webhook.ts";
 import { flushStore, load, save, secret } from "./store.ts";
 import * as strava from "./strava.ts";
 
@@ -138,6 +139,15 @@ export function createApp() {
       res.json({ ok: true, saved: entry });
     }),
   );
+  // Strava's webhook calls arrive without a session (see webhook.ts for what is checked instead).
+  app.get("/api/strava/webhook", webhook.verify);
+  app.post("/api/strava/webhook", webhook.receive);
+  webhook.onWebhookSync(async () => {
+    const { refined } = writeDebriefs(dashboard(), localToday());
+    await flushStore();
+    await refined;
+    await flushStore();
+  });
   app.post("/api/login", login);
   app.post("/api/logout", logout);
   app.use("/api", requireSession);
@@ -336,6 +346,26 @@ export function createApp() {
       refined.catch((e) => console.error("debriefs:", e));
       await flushStore();
       res.json({ ...dashboard(), synced: count });
+    }),
+  );
+
+  app.get(
+    "/api/strava/webhook/status",
+    wrap(async (req, res) => {
+      res.json(await webhook.status(req));
+    }),
+  );
+  app.post(
+    "/api/strava/webhook/:action",
+    wrap(async (req, res) => {
+      const action = req.params.action;
+      if (action !== "enable" && action !== "disable") {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      const result = action === "enable" ? await webhook.enable(req) : await webhook.disable(req);
+      await flushStore();
+      res.json(result);
     }),
   );
 

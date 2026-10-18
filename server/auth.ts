@@ -95,7 +95,7 @@ export function logout(req: Request, res: Response) {
 }
 
 /** Paths under /api that work without a session. */
-const PUBLIC = new Set(["/health", "/session", "/login"]);
+const PUBLIC = new Set(["/health", "/session", "/login", "/strava/webhook"]);
 /** Paths that check their own token instead of a session. */
 const TOKEN_GUARDED = /^\/(calendar|readiness)\//;
 
