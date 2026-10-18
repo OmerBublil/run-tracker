@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dashboard, Settings } from "../shared/types.ts";
 import { api, EXPORT_URL, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
 import { Overview, Tips, UnmatchedRuns, WeekRail, WeekSection } from "./components/plan-views.tsx";
+import { NextRun } from "./components/next-run.tsx";
 import { RaceDateBanner, SettingsDialog, UploadScreen } from "./components/setup.tsx";
+import { VolumeChart } from "./components/volume-chart.tsx";
 
 const AUTO_SYNC_AFTER_MS = 15 * 60_000;
 
@@ -122,6 +124,10 @@ export function App() {
         {error && <ErrorNote message={error} onClose={() => setError(null)} />}
         {!data.settings.raceDate && <RaceDateBanner settings={data.settings} onSave={onSettings} />}
         <Overview data={data} />
+        <div className="focus-row">
+          <NextRun data={data} />
+          <VolumeChart workouts={data.workouts} currentWeek={data.currentWeek} />
+        </div>
         <WeekRail workouts={data.workouts} currentWeek={data.currentWeek} />
         <UnmatchedRuns data={data} onLog={onLog} />
         <Tips data={data} />
