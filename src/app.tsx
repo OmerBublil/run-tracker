@@ -31,7 +31,10 @@ export function App() {
     }
   }, []);
 
+  const syncing$ = useRef(false);
   const sync = useCallback(async (quiet = false) => {
+    if (syncing$.current) return;
+    syncing$.current = true;
     setSyncing(true);
     try {
       const result = await api.sync();
@@ -39,27 +42,46 @@ export function App() {
       if (!quiet) setToast(`סונכרנו ${result.synced} ריצות מסטרבה`);
     } catch (e) {
       setError(`הסנכרון נכשל: ${(e as Error).message}`);
+      // The server may have dropped a revoked connection; show the connect button again.
+      void api.dashboard().then(setData, () => {});
     } finally {
+      syncing$.current = false;
       setSyncing(false);
     }
   }, []);
 
+  /** Reloads the dashboard and syncs when the last sync is old (or Strava was just connected). */
+  const refresh = useCallback(
+    async (justConnected = false) => {
+      try {
+        const d = await api.dashboard();
+        setData(d);
+        const stale = !d.strava.lastSyncAt || Date.now() - Date.parse(d.strava.lastSyncAt) > AUTO_SYNC_AFTER_MS;
+        if (d.strava.connected && (stale || justConnected)) void sync(!justConnected);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [sync],
+  );
+
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const stravaReturn = params.get("strava");
+    const stravaReturn = new URLSearchParams(location.search).get("strava");
     if (stravaReturn) {
       setToast(STRAVA_RETURN[stravaReturn] ?? null);
       history.replaceState(null, "", location.pathname);
     }
-    void api
-      .dashboard()
-      .then((d) => {
-        setData(d);
-        const stale = !d.strava.lastSyncAt || Date.now() - Date.parse(d.strava.lastSyncAt) > AUTO_SYNC_AFTER_MS;
-        if (d.strava.connected && (stale || stravaReturn === "connected")) void sync(stravaReturn !== "connected");
-      })
-      .catch((e: Error) => setError(e.message));
-  }, [sync]);
+    void refresh(stravaReturn === "connected");
+  }, [refresh]);
+
+  // Coming back to the app (switching tabs, reopening it from the iPhone home screen) picks up new runs.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
   useEffect(() => {
     if (!toast) return;

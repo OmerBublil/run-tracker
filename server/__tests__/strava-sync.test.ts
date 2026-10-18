@@ -59,4 +59,11 @@ describe("syncActivities", () => {
     await syncActivities("2026-10-01");
     expect(load().activities["4"].hrHistogram).toEqual({ "145": 10, "150": 10 });
   });
+
+  it("forgets the connection when Strava says the access was revoked", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 401 }));
+    await expect(syncActivities("2026-10-01")).rejects.toThrow("להתחבר מחדש");
+    expect(load().strava.tokens).toBeNull();
+    expect(load().activities["4"]).toBeDefined(); // runs already synced are kept
+  });
 });

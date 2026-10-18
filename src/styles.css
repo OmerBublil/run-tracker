@@ -4,14 +4,14 @@
   --surface-2: #f8f7f4;
   --ink: #16181d;
   --ink-2: #4a4f5a;
-  --ink-3: #6b707b;
+  --ink-3: #5c616b;
   --line: #e3e0d9;
-  --accent: #e8590c;
+  --accent: #b93d0a;
   --accent-ink: #ffffff;
   --accent-soft: #fdebdf;
-  --good: #1f8a4c;
+  --good: #17703d;
   --good-soft: #e1f3e8;
-  --warn: #b45309;
+  --warn: #9a4a07;
   --warn-soft: #fdf0d8;
   --bad: #c0392b;
   --bad-soft: #fbe5e2;
@@ -21,7 +21,8 @@
   --quality: #7c3aed;
   --long: #d97706;
   --race: #e11d48;
-  --strava: #fc4c02;
+  --strava: #c43d00;
+  --strava-ink: #ffffff;
   --chart-done: #e8590c;
   --focus: #2563eb;
   --radius: 14px;
@@ -55,6 +56,8 @@
     --race: #fb7185;
     --focus: #7cb4f5;
     --chart-done: #e85d14;
+    --strava: #ff8a4c;
+    --strava-ink: #1a0d05;
     --shadow: 0 1px 2px rgb(0 0 0 / 40%);
     color-scheme: dark;
   }
@@ -148,7 +151,7 @@ a {
 }
 .btn.strava {
   background: var(--strava);
-  color: #fff;
+  color: var(--strava-ink);
 }
 .btn.danger {
   background: transparent;

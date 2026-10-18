@@ -45,9 +45,22 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, ...body }),
   });
+  if (body.grant_type === "refresh_token" && (res.status === 400 || res.status === 401)) {
+    disconnect();
+    throw new Error(REVOKED_MESSAGE);
+  }
   if (!res.ok) throw new Error(`Strava token request failed (${res.status}): ${await res.text()}`);
   return (await res.json()) as TokenResponse;
 }
+
+/** Strava refused the token (access revoked in Strava's settings): forget it so the app asks to reconnect. */
+function revoked(res: Response): boolean {
+  if (res.status !== 401) return false;
+  disconnect();
+  return true;
+}
+
+const REVOKED_MESSAGE = "סטרבה ביטלה את הגישה. צריך להתחבר מחדש מההגדרות.";
 
 const toTokens = (t: TokenResponse): StravaTokens => ({
   accessToken: t.access_token,
@@ -115,6 +128,7 @@ export async function syncActivities(afterDay: string): Promise<number> {
     const res = await fetch(`${API}/athlete/activities?${q}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (revoked(res)) throw new Error(REVOKED_MESSAGE);
     if (!res.ok) throw new Error(`Strava activities request failed (${res.status}): ${await res.text()}`);
     const batch = (await res.json()) as StravaActivity[];
     runs.push(...batch.filter((a) => RUN_TYPES.has(a.sport_type ?? a.type)).map(toActivity));
@@ -147,7 +161,7 @@ async function fetchHeartRates(token: string) {
     const res = await fetch(`${API}/activities/${a.id}/streams?keys=time,heartrate&key_by_type=true`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (res.status === 429) break; // rate limited: the rest waits for the next sync
+    if (res.status === 429 || revoked(res)) break; // rate limited or revoked: stop here
     let histogram: Activity["hrHistogram"] = null;
     if (res.ok) {
       const streams = (await res.json()) as StreamSet;
