@@ -1,4 +1,4 @@
-import type { Dashboard, Settings, WorkoutLog } from "../shared/types.ts";
+import type { CoachProposal, CoachView, Dashboard, Settings, WorkoutLog } from "../shared/types.ts";
 
 /** The server wants the password (APP_PASSWORD is set and there is no valid session). */
 export class AuthError extends Error {}
@@ -34,6 +34,50 @@ export const api = {
   log: (id: string, patch: LogPatch) => call<Dashboard>(`/workouts/${id}/log`, json("PUT", patch)),
   sync: () => call<Dashboard & { synced: number }>("/strava/sync", { method: "POST" }),
   disconnect: () => call<Dashboard>("/strava/disconnect", { method: "POST" }),
+};
+
+export type CoachStreamEvent =
+  | { type: "text"; delta: string }
+  | { type: "proposal"; proposal: CoachProposal }
+  | { type: "notice"; text: string };
+
+/** Sends a message to the coach and reads the server-sent events of the answer as they arrive. */
+async function coachSend(text: string, onEvent: (e: CoachStreamEvent) => void): Promise<CoachView> {
+  const res = await fetch("/api/coach/messages", json("POST", { text }));
+  if (!res.ok || !res.body) {
+    const body = (await res.json().catch(() => null)) as { error?: string; auth?: boolean } | null;
+    if (res.status === 401 && body?.auth) throw new AuthError(body.error ?? "צריך להתחבר.");
+    throw new Error(body?.error ?? `השרת החזיר שגיאה ${res.status}`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const chunk = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = /^event: (.*)$/m.exec(chunk)?.[1];
+      const data = JSON.parse(/^data: (.*)$/m.exec(chunk)?.[1] ?? "null");
+      if (event === "done") return data as CoachView;
+      if (event === "error") throw new Error((data as { message: string }).message);
+      if (event === "text" || event === "proposal" || event === "notice") onEvent(data as CoachStreamEvent);
+    }
+  }
+  throw new Error("החיבור נקטע לפני שהתשובה הסתיימה.");
+}
+
+export const coachApi = {
+  get: () => call<CoachView>("/coach"),
+  send: coachSend,
+  reset: () => call<CoachView>("/coach/reset", { method: "POST" }),
+  decide: (id: string, apply: boolean) =>
+    call<{ coach: CoachView; dashboard: Dashboard }>(`/coach/proposals/${id}/${apply ? "apply" : "dismiss"}`, {
+      method: "POST",
+    }),
+  revertEdit: (workoutId: string) => call<Dashboard>(`/plan/edits/${workoutId}`, { method: "DELETE" }),
 };
 
 export const STRAVA_CONNECT_URL = "/api/strava/connect";

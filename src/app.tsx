@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Dashboard, ResolvedWorkout, Settings } from "../shared/types.ts";
-import { api, AuthError, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
+import { api, AuthError, coachApi, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
+import { CoachTab } from "./components/coach-tab.tsx";
 import { LoginScreen } from "./components/login-screen.tsx";
 import { PlanTab } from "./components/plan-tab.tsx";
 import { ProgressTab } from "./components/progress-tab.tsx";
@@ -17,8 +18,8 @@ const STRAVA_RETURN: Record<string, string> = {
   scope: "צריך לאשר גישה לפעילויות כדי לסנכרן ריצות.",
 };
 
-type Tab = "today" | "plan" | "progress" | "settings";
-const TABS: Tab[] = ["today", "plan", "progress", "settings"];
+type Tab = "today" | "plan" | "coach" | "progress" | "settings";
+const TABS: Tab[] = ["today", "plan", "coach", "progress", "settings"];
 const tabFromHash = (): Tab => {
   const t = location.hash.slice(1) as Tab;
   return TABS.includes(t) ? t : "today";
@@ -162,6 +163,7 @@ export function App() {
         {error && <ErrorNote message={error} onClose={() => setError(null)} />}
         {tab === "today" && <TodayTab data={data} onOpen={openWorkout} onLog={onLog} onSettings={onSettings} />}
         {tab === "plan" && <PlanTab data={data} focusWeek={focusWeek} onOpen={openWorkout} />}
+        {tab === "coach" && <CoachTab data={data} onDashboard={setData} onAuthError={() => setNeedsLogin(true)} />}
         {tab === "progress" && <ProgressTab data={data} onWeek={showWeek} />}
         {tab === "settings" && (
           <SettingsTab
@@ -185,7 +187,13 @@ export function App() {
 
       <TabBar tab={tab} />
 
-      <WorkoutSheet workout={open} data={data} onLog={onLog} onClose={() => setOpenId(null)} />
+      <WorkoutSheet
+        workout={open}
+        data={data}
+        onLog={onLog}
+        onRevert={(id) => run(() => coachApi.revertEdit(id))}
+        onClose={() => setOpenId(null)}
+      />
 
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className="toast">{toast}</div>}
@@ -194,7 +202,7 @@ export function App() {
   );
 }
 
-const TITLES: Record<Tab, string> = { today: "היום", plan: "התוכנית", progress: "התקדמות", settings: "הגדרות" };
+const TITLES: Record<Tab, string> = { today: "היום", plan: "התוכנית", coach: "המאמן", progress: "התקדמות", settings: "הגדרות" };
 
 function Header({ data, tab, syncing, onSync }: { data: Dashboard; tab: Tab; syncing: boolean; onSync: () => void }) {
   const raceIn = data.settings.raceDate ? daysUntil(data.settings.raceDate) : null;
@@ -250,6 +258,7 @@ function SyncButton({ data, syncing, onSync }: { data: Dashboard; syncing: boole
 const TAB_ITEMS: { tab: Tab; label: string; icon: IconName }[] = [
   { tab: "today", label: "היום", icon: "today" },
   { tab: "plan", label: "תוכנית", icon: "plan" },
+  { tab: "coach", label: "מאמן", icon: "coach" },
   { tab: "progress", label: "התקדמות", icon: "progress" },
   { tab: "settings", label: "הגדרות", icon: "settings" },
 ];
@@ -267,7 +276,7 @@ function TabBar({ tab }: { tab: Tab }) {
   );
 }
 
-type IconName = "today" | "plan" | "progress" | "settings" | "sync";
+type IconName = "today" | "plan" | "coach" | "progress" | "settings" | "sync";
 
 const ICONS: Record<IconName, ReactNode> = {
   // sun: "today"
@@ -281,6 +290,12 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
       <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
+    </>
+  ),
+  coach: (
+    <>
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z" />
+      <path d="M8.5 8.5h7M8.5 11.5h4" />
     </>
   ),
   progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,

@@ -24,11 +24,13 @@ interface Props {
   workout: ResolvedWorkout | null;
   data: Dashboard;
   onLog: (id: string, patch: LogPatch) => Promise<void>;
+  /** Undo an approved coach change to this workout. */
+  onRevert: (id: string) => Promise<void>;
   onClose: () => void;
 }
 
 /** A workout's details, results and logging, sliding up from the bottom on a phone. */
-export function WorkoutSheet({ workout, data, onLog, onClose }: Props) {
+export function WorkoutSheet({ workout, data, onLog, onRevert, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -55,6 +57,7 @@ export function WorkoutSheet({ workout, data, onLog, onClose }: Props) {
           hrZone={data.plan?.hrZone ?? null}
           linkable={linkableFor(workout, data)}
           onLog={(patch) => onLog(workout.id, patch)}
+          onRevert={() => onRevert(workout.id)}
           onClose={onClose}
         />
       )}
@@ -81,10 +84,11 @@ interface BodyProps {
   hrZone: Plan["hrZone"];
   linkable: Activity[];
   onLog: (patch: LogPatch) => Promise<void>;
+  onRevert: () => Promise<void>;
   onClose: () => void;
 }
 
-function SheetBody({ w, hrZone, linkable, onLog, onClose }: BodyProps) {
+function SheetBody({ w, hrZone, linkable, onLog, onRevert, onClose }: BodyProps) {
   const [editingManual, setEditingManual] = useState(false);
   const kind = kindOf(w);
   const result = resultOf(w);
@@ -129,6 +133,16 @@ function SheetBody({ w, hrZone, linkable, onLog, onClose }: BodyProps) {
 
       <section className="sheet-section" aria-labelledby="sheet-steps">
         <h3 id="sheet-steps">מה עושים</h3>
+        {w.originalDescription != null && (
+          <div className="edited-note">
+            <p>
+              <strong>שונה לפי הצעת המאמן.</strong> בתוכנית המקורית: {w.originalDescription}
+            </p>
+            <button type="button" className="btn ghost small" onClick={() => void onRevert()}>
+              חזרה לתוכנית המקורית
+            </button>
+          </div>
+        )}
         <ol className="steps">
           {stepsOf(w.description).map((step, i) => (
             <li key={i}>{step}</li>

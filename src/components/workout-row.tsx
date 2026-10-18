@@ -19,6 +19,7 @@ export function WorkoutRow({ workout: w, onOpen }: { workout: ResolvedWorkout; o
         <span className="row-title">
           ריצה {w.index} · {KIND_LABEL[kind]}
           {w.status === "optional" && <span className="row-optional"> (אופציונלי)</span>}
+          {w.originalDescription != null && <span className="row-optional"> · שונה</span>}
         </span>
         <span className="row-sub">
           {line ?? (w.target ? `יעד ${targetText(w.target)}` : w.type)}

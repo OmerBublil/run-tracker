@@ -1,13 +1,28 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type Anthropic from "@anthropic-ai/sdk";
 import type { Pool } from "pg";
-import type { Activity, Plan, Settings, WorkoutLog } from "../shared/types.ts";
+import type { Activity, CoachProposal, Plan, PlanEdit, Settings, WorkoutLog } from "../shared/types.ts";
 
 export interface StravaTokens {
   accessToken: string;
   refreshToken: string;
   expiresAt: number; // epoch seconds
+}
+
+/**
+ * One coach conversation, kept append-only: thinking blocks in earlier assistant turns stay valid
+ * only while the history before them is unchanged.
+ */
+export interface CoachState {
+  startedAt: string;
+  /** Instructions and the plan as it was when the conversation began; never edited afterwards. */
+  system: string;
+  /** The status text last sent, so it is sent again only when something changed. */
+  lastStatus: string;
+  messages: Anthropic.Beta.BetaMessageParam[];
+  proposals: CoachProposal[];
 }
 
 export interface Db {
@@ -16,6 +31,9 @@ export interface Db {
   logs: Record<string, WorkoutLog>;
   activities: Record<string, Activity>;
   strava: { tokens: StravaTokens | null; athleteName: string | null; lastSyncAt: string | null };
+  /** Approved changes to workouts, by workout id; the uploaded plan itself is never rewritten. */
+  planEdits: Record<string, PlanEdit>;
+  coach: CoachState | null;
 }
 
 /**
@@ -31,6 +49,8 @@ const empty = (): Db => ({
   logs: {},
   activities: {},
   strava: { tokens: null, athleteName: null, lastSyncAt: null },
+  planEdits: {},
+  coach: null,
 });
 
 const withDefaults = (stored: Partial<Db> | null): Db => ({ ...empty(), ...stored });

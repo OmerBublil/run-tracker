@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import Anthropic from "@anthropic-ai/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
-import type { Dashboard, Settings, WorkoutLog } from "../shared/types.ts";
+import type { Dashboard, Plan, PlanEdit, Settings, WorkoutLog } from "../shared/types.ts";
 import { authRequired, isAuthenticated, login, logout, requireSession } from "./auth.ts";
+import { coachConfigured, coachTurn, coachView, decideProposal, resetCoach, type CoachEvent } from "./coach.ts";
 import { addDays, localToday } from "./dates.ts";
 import { exportWorkbook } from "./export.ts";
 import { parsePlan } from "./plan-parser.ts";
@@ -11,10 +13,21 @@ import { planStart, resolveSchedule } from "./schedule.ts";
 import { flushStore, load, save } from "./store.ts";
 import * as strava from "./strava.ts";
 
-function dashboard(): Dashboard {
+/** The plan with approved coach changes in place; each changed workout keeps its original text. */
+export function withEdits(plan: Plan, edits: Record<string, PlanEdit>): Plan {
+  return {
+    ...plan,
+    workouts: plan.workouts.map((w) =>
+      edits[w.id] ? { ...w, description: edits[w.id].description, originalDescription: w.description } : w,
+    ),
+  };
+}
+
+export function dashboard(): Dashboard {
   const db = load();
+  const plan = db.plan ? withEdits(db.plan, db.planEdits) : null;
   const base = {
-    plan: db.plan,
+    plan,
     settings: db.settings,
     authRequired: authRequired(),
     strava: {
@@ -24,9 +37,9 @@ function dashboard(): Dashboard {
       lastSyncAt: db.strava.lastSyncAt,
     },
   };
-  if (!db.plan) return { ...base, workouts: [], unmatched: [], currentWeek: null };
+  if (!plan) return { ...base, workouts: [], unmatched: [], currentWeek: null };
   const schedule = resolveSchedule({
-    plan: db.plan,
+    plan,
     settings: db.settings,
     activities: Object.values(db.activities),
     logs: db.logs,
@@ -47,6 +60,14 @@ export function validRaceDate(value: unknown, today = localToday()): string | nu
   // Round-trip so a day that does not exist (31 February) is rejected rather than rolled over.
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
+}
+
+function coachErrorMessage(err: unknown): string {
+  if (err instanceof Anthropic.AuthenticationError) return "מפתח ה-API של Anthropic לא תקין.";
+  if (err instanceof Anthropic.RateLimitError) return "יותר מדי בקשות כרגע. נסו שוב בעוד דקה.";
+  if (err instanceof Anthropic.APIConnectionError) return "אין חיבור לשירות של Claude. נסו שוב.";
+  if (err instanceof Anthropic.APIError) return `שגיאה מהשירות של Claude (${err.status ?? "?"}).`;
+  return (err as Error).message || "משהו השתבש.";
 }
 
 const wrap =
@@ -135,6 +156,83 @@ export function createApp() {
         db.logs[req.params.id] = next;
       });
       await saved(res);
+    }),
+  );
+
+  app.delete(
+    "/api/plan/edits/:id",
+    wrap(async (req, res) => {
+      save((db) => {
+        delete db.planEdits[req.params.id];
+      });
+      await saved(res);
+    }),
+  );
+
+  // --- Coach (Claude) ----------------------------------------------------------------------
+
+  app.get("/api/coach", (_req, res) => {
+    res.json(coachView());
+  });
+
+  let coachBusy = false;
+  app.post("/api/coach/messages", async (req, res) => {
+    const text = String((req.body as { text?: unknown })?.text ?? "").trim();
+    if (!coachConfigured()) {
+      res.status(503).json({ error: "המאמן לא מוגדר: חסר ANTHROPIC_API_KEY בשרת." });
+      return;
+    }
+    if (!text || text.length > 4000) {
+      res.status(400).json({ error: "ההודעה ריקה או ארוכה מדי." });
+      return;
+    }
+    if (coachBusy) {
+      res.status(409).json({ error: "המאמן עוד עונה על ההודעה הקודמת." });
+      return;
+    }
+    coachBusy = true;
+    // Server-sent events: the answer arrives as it is written.
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+    const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    try {
+      await coachTurn(text, dashboard(), localToday(), (e: CoachEvent) => send(e.type, e));
+      await flushStore();
+      send("done", coachView());
+    } catch (err) {
+      console.error("coach:", err);
+      send("error", { message: coachErrorMessage(err) });
+    } finally {
+      coachBusy = false;
+      res.end();
+    }
+  });
+
+  app.post(
+    "/api/coach/reset",
+    wrap(async (_req, res) => {
+      resetCoach();
+      await flushStore();
+      res.json(coachView());
+    }),
+  );
+
+  app.post(
+    "/api/coach/proposals/:id/:decision",
+    wrap(async (req, res) => {
+      const apply = req.params.decision === "apply";
+      if (!apply && req.params.decision !== "dismiss") {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      if (!decideProposal(req.params.id, apply)) {
+        res.status(409).json({ error: "ההצעה כבר טופלה או לא קיימת." });
+        return;
+      }
+      await flushStore();
+      res.json({ coach: coachView(), dashboard: dashboard() });
     }),
   );
 

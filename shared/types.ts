@@ -13,6 +13,35 @@ export interface Workout {
   intensity: string;
   rule: string;
   status: WorkoutStatus;
+  /** Set when the coach's change was approved: the plan's own text, before the change. */
+  originalDescription?: string | null;
+}
+
+export interface PlanEdit {
+  description: string;
+  reason: string;
+  at: string;
+}
+
+export interface CoachChange {
+  workout_id: string;
+  new_description: string;
+  reason: string;
+}
+
+export interface CoachProposal {
+  id: string;
+  summary: string;
+  changes: CoachChange[];
+  status: "pending" | "applied" | "dismissed";
+}
+
+/** The conversation as the app shows it. */
+export interface CoachView {
+  configured: boolean;
+  startedAt: string | null;
+  turns: { role: "user" | "assistant"; text: string; proposalIds: string[] }[];
+  proposals: CoachProposal[];
 }
 
 export interface WeekInfo {

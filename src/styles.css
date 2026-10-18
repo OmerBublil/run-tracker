@@ -1570,3 +1570,186 @@ code {
 .rep-extra {
   background: var(--warn-soft);
 }
+
+/* ---------- Coach ---------- */
+
+.tabbar {
+  grid-template-columns: repeat(5, 1fr);
+}
+.coach {
+  display: grid;
+  gap: 0.75rem;
+}
+.coach-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+.chips {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 0.85rem;
+}
+.chip {
+  min-block-size: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  text-align: start;
+  cursor: pointer;
+}
+.messages {
+  display: grid;
+  gap: 0.6rem;
+}
+.msg {
+  margin: 0;
+  max-inline-size: 92%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 18px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.msg-user {
+  justify-self: end;
+  white-space: pre-wrap;
+  background: var(--ink);
+  color: var(--bg);
+  border-end-end-radius: 6px;
+}
+.msg-coach {
+  justify-self: start;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border-end-start-radius: 6px;
+}
+.msg-coach p,
+.msg-coach ul {
+  margin: 0 0 0.55rem;
+}
+.msg-coach > :last-child {
+  margin-block-end: 0;
+}
+.msg-coach ul {
+  padding-inline-start: 1.15rem;
+}
+.thinking {
+  color: var(--ink-3);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.proposal {
+  margin-block-start: 0.6rem;
+  padding: 0.75rem;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.proposal-applied {
+  background: var(--good-soft);
+  box-shadow: none;
+}
+.proposal-dismissed {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+.proposal-title {
+  margin: 0 0 0.45rem;
+  font-weight: 700;
+}
+.proposal ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.proposal li {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.9rem;
+}
+.proposal li small {
+  color: var(--ink-2);
+}
+.proposal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-block-start: 0.7rem;
+}
+.proposal-state {
+  margin: 0.55rem 0 0;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.composer {
+  position: sticky;
+  inset-block-end: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 18px;
+  background: var(--bar-bg);
+  backdrop-filter: saturate(1.6) blur(18px);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px);
+  box-shadow: var(--shadow);
+}
+.composer textarea {
+  font: inherit;
+  font-size: 16px;
+  min-block-size: 46px;
+  max-block-size: 160px;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  resize: none;
+  field-sizing: content;
+}
+.setup-list {
+  margin: 0.6rem 0;
+  padding-inline-start: 1.25rem;
+  display: grid;
+  gap: 0.45rem;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+.edited-note {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  border-radius: 12px;
+  background: var(--calm-soft);
+  font-size: 0.875rem;
+}
+.edited-note p {
+  margin: 0;
+}
+.edited-note .btn {
+  justify-self: start;
+}
+@media (min-width: 700px) {
+  .tabbar {
+    inline-size: min(520px, calc(100vw - 32px));
+  }
+}
+/* Auto-scroll stops above the sticky message bar, so the last card is never hidden under it. */
+.messages-end {
+  scroll-margin-block-end: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 96px);
+}
+.coach .messages {
+  padding-block-end: 0.25rem;
+}
