@@ -184,10 +184,17 @@ function lanAddresses(): string[] {
     .map((n) => n!.address);
 }
 
-app.listen(port, () => {
+const server = app.listen(port, () => {
   console.log(`API on http://localhost:${port} (data in ${DATA_DIR})`);
   if (process.env.NODE_ENV === "production") {
     for (const ip of lanAddresses()) console.log(`From your phone on the same Wi-Fi: http://${ip}:${port}`);
   }
   if (!strava.isConfigured()) console.log("Strava not configured: copy .env.example to .env and fill it in.");
+});
+
+server.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code !== "EADDRINUSE") throw err;
+  console.error(`Port ${port} is already in use, probably by another copy of this app (npm run dev or npm run serve).`);
+  console.error(`Stop it first, or pick another port: API_PORT=4200 npm start`);
+  process.exit(1);
 });
