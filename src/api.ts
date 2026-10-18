@@ -1,8 +1,12 @@
 import type { Dashboard, Settings, WorkoutLog } from "../shared/types.ts";
 
+/** The server wants the password (APP_PASSWORD is set and there is no valid session). */
+export class AuthError extends Error {}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init);
-  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  const body = (await res.json().catch(() => null)) as (T & { error?: string; auth?: boolean }) | null;
+  if (res.status === 401 && body?.auth) throw new AuthError(body.error ?? "צריך להתחבר.");
   if (!res.ok) throw new Error(body?.error ?? `השרת החזיר שגיאה ${res.status}`);
   return body as T;
 }
@@ -17,6 +21,8 @@ export type LogPatch = Partial<WorkoutLog> & { unpin?: boolean };
 
 export const api = {
   dashboard: () => call<Dashboard>("/dashboard"),
+  login: (password: string) => call<{ ok: true }>("/login", json("POST", { password })),
+  logout: () => call<{ ok: true }>("/logout", { method: "POST" }),
   uploadPlan: (file: File) =>
     call<Dashboard>("/plan", {
       method: "POST",

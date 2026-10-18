@@ -12,26 +12,32 @@
     "test": "vitest run",
     "dev:lan": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"vite --host\"",
     "serve": "vite build && npm start",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "push-data": "tsx scripts/push-data.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
     "express": "^4.22.3",
     "fast-xml-parser": "^5.11.2",
     "fflate": "^0.8.3",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/express": "^4.17.25",
     "@types/node": "^26.6.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "concurrently": "^10.0.6",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.5"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

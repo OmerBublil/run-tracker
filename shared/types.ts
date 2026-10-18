@@ -93,6 +93,8 @@ export interface ResolvedWorkout extends Workout {
 export interface Dashboard {
   plan: Plan | null;
   settings: Settings;
+  /** True when the server has APP_PASSWORD set, so the app can offer to sign out. */
+  authRequired: boolean;
   strava: StravaState;
   workouts: ResolvedWorkout[];
   unmatched: Activity[];

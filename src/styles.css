@@ -1449,3 +1449,21 @@ code {
     transition: none !important;
   }
 }
+
+/* ---------- Login ---------- */
+
+.login {
+  inline-size: min(100%, 380px);
+}
+.login h1 {
+  font-size: 1.6rem;
+}
+.login .error-note {
+  margin: 0;
+}
+.login-mark {
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 14px;
+  background: url("/icon-192.png") center / cover;
+}

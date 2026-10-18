@@ -96,9 +96,11 @@ interface SettingsProps {
   onFile: (file: File) => void;
   onDisconnect: () => void;
   onRemovePlan: () => void;
+  /** Present only when the server has a password. */
+  onLogout: (() => void) | null;
 }
 
-export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePlan }: SettingsProps) {
+export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePlan, onLogout }: SettingsProps) {
   return (
     <>
       <section className="card" aria-labelledby="set-race">
@@ -137,6 +139,12 @@ export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePl
           בספארי: כפתור השיתוף ← <strong>הוספה למסך הבית</strong>. האפליקציה תיפתח במסך מלא, כמו אפליקציה רגילה.
         </p>
       </section>
+
+      {onLogout && (
+        <button type="button" className="btn ghost block" onClick={onLogout}>
+          יציאה מהמכשיר הזה
+        </button>
+      )}
 
       <p className="disclaimer">זו תוכנית התחלתית ולא מרשם רפואי. בכאב חריג, סחרחורת או כאב בחזה עוצרים ומתייעצים.</p>
     </>

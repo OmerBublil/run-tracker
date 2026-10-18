@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Dashboard, ResolvedWorkout, Settings } from "../shared/types.ts";
-import { api, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
+import { api, AuthError, STRAVA_CONNECT_URL, type LogPatch } from "./api.ts";
+import { LoginScreen } from "./components/login-screen.tsx";
 import { PlanTab } from "./components/plan-tab.tsx";
 import { ProgressTab } from "./components/progress-tab.tsx";
 import { SettingsTab, UploadScreen } from "./components/settings-tab.tsx";
@@ -31,15 +32,22 @@ export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusWeek, setFocusWeek] = useState<number | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+
+  /** A 401 means the session is missing or expired: show the password screen instead of an error. */
+  const fail = useCallback((e: unknown, prefix = "") => {
+    if (e instanceof AuthError) setNeedsLogin(true);
+    else setError(prefix + (e as Error).message);
+  }, []);
 
   const run = useCallback(async (task: () => Promise<Dashboard>) => {
     try {
       setData(await task());
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      fail(e);
     }
-  }, []);
+  }, [fail]);
 
   const syncing$ = useRef(false);
   const sync = useCallback(async (quiet = false) => {
@@ -51,28 +59,29 @@ export function App() {
       setData(result);
       if (!quiet) setToast(`סונכרנו ${result.synced} ריצות מסטרבה`);
     } catch (e) {
-      setError(`הסנכרון נכשל: ${(e as Error).message}`);
+      fail(e, "הסנכרון נכשל: ");
       // The server may have dropped a revoked connection; show the connect button again.
       void api.dashboard().then(setData, () => {});
     } finally {
       syncing$.current = false;
       setSyncing(false);
     }
-  }, []);
+  }, [fail]);
 
   /** Reloads the dashboard and syncs when the last sync is old (or Strava was just connected). */
   const refresh = useCallback(
     async (justConnected = false) => {
       try {
         const d = await api.dashboard();
+        setNeedsLogin(false);
         setData(d);
         const stale = !d.strava.lastSyncAt || Date.now() - Date.parse(d.strava.lastSyncAt) > AUTO_SYNC_AFTER_MS;
         if (d.strava.connected && (stale || justConnected)) void sync(!justConnected);
       } catch (e) {
-        setError((e as Error).message);
+        fail(e);
       }
     },
-    [sync],
+    [sync, fail],
   );
 
   useEffect(() => {
@@ -128,6 +137,9 @@ export function App() {
     location.hash = "plan";
   };
 
+  if (needsLogin) {
+    return <LoginScreen onSuccess={() => void refresh()} />;
+  }
   if (!data) {
     return <main className="loading">{error ? <ErrorNote message={error} /> : <span className="spinner" aria-label="טוען" />}</main>;
   }
@@ -158,6 +170,15 @@ export function App() {
             onFile={onFile}
             onDisconnect={() => void run(api.disconnect)}
             onRemovePlan={() => void run(api.removePlan)}
+            onLogout={
+              data.authRequired
+                ? () =>
+                    void api.logout().then(() => {
+                      setData(null);
+                      setNeedsLogin(true);
+                    }, fail)
+                : null
+            }
           />
         )}
       </main>

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Pool } from "pg";
 import type { Activity, Plan, Settings, WorkoutLog } from "../shared/types.ts";
 
 export interface StravaTokens {
@@ -17,9 +18,12 @@ export interface Db {
   strava: { tokens: StravaTokens | null; athleteName: string | null; lastSyncAt: string | null };
 }
 
-export const DATA_DIR = process.env.DATA_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "data");
-const DB_FILE = join(DATA_DIR, "db.json");
-export const PLAN_FILE = join(DATA_DIR, "plan.xlsx");
+/**
+ * The whole app state is one small JSON document, kept in memory and written through on every change:
+ * to data/db.json locally, or to a single Postgres row when DATABASE_URL is set (hosts without a disk).
+ */
+export const dataDir = () => process.env.DATA_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "data");
+const dbFile = () => join(dataDir(), "db.json");
 
 const empty = (): Db => ({
   plan: null,
@@ -29,12 +33,35 @@ const empty = (): Db => ({
   strava: { tokens: null, athleteName: null, lastSyncAt: null },
 });
 
+const withDefaults = (stored: Partial<Db> | null): Db => ({ ...empty(), ...stored });
+
 let cache: Db | null = null;
+let pool: Pool | null = null;
+/** Postgres writes run one after another, so the last change always lands last. */
+let writes: Promise<void> = Promise.resolve();
+let writeError: Error | null = null;
+
+const DOC_KEY = "state";
+
+/** Call once at startup. Without DATABASE_URL the file is read lazily on first use. */
+export async function initStore(): Promise<string> {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    load();
+    return `file ${dbFile()}`;
+  }
+  const { default: pg } = await import("pg");
+  pool = new pg.Pool({ connectionString: url, max: 2 });
+  await pool.query("CREATE TABLE IF NOT EXISTS run_tracker (key text PRIMARY KEY, value jsonb NOT NULL)");
+  const { rows } = await pool.query<{ value: Partial<Db> }>("SELECT value FROM run_tracker WHERE key = $1", [DOC_KEY]);
+  cache = withDefaults(rows[0]?.value ?? null);
+  return `postgres ${new URL(url).host}`;
+}
 
 export function load(): Db {
   if (cache) return cache;
   try {
-    cache = { ...empty(), ...(JSON.parse(readFileSync(DB_FILE, "utf8")) as Partial<Db>) };
+    cache = withDefaults(JSON.parse(readFileSync(dbFile(), "utf8")) as Partial<Db>);
   } catch {
     cache = empty();
   }
@@ -44,14 +71,47 @@ export function load(): Db {
 export function save(mutate: (db: Db) => void): Db {
   const db = load();
   mutate(db);
-  mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${DB_FILE}.tmp`;
-  writeFileSync(tmp, JSON.stringify(db, null, 2));
-  renameSync(tmp, DB_FILE);
+  if (pool) {
+    const json = JSON.stringify(db);
+    const p = pool;
+    writes = writes
+      .then(() =>
+        p.query(
+          "INSERT INTO run_tracker (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+          [DOC_KEY, json],
+        ),
+      )
+      .then(
+        () => {
+          writeError = null;
+        },
+        (e: Error) => {
+          writeError = e;
+          console.error("Saving to Postgres failed:", e.message);
+        },
+      );
+  } else {
+    mkdirSync(dataDir(), { recursive: true });
+    const tmp = `${dbFile()}.tmp`;
+    writeFileSync(tmp, JSON.stringify(db, null, 2));
+    renameSync(tmp, dbFile());
+  }
   return db;
 }
 
-export function savePlanFile(buffer: Buffer) {
-  mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(PLAN_FILE, buffer);
+/** Resolves once every change so far is stored; throws if the last write failed. */
+export async function flushStore(): Promise<void> {
+  await writes;
+  if (writeError) throw new Error(`השמירה נכשלה: ${writeError.message}`);
+}
+
+export async function closeStore(): Promise<void> {
+  await writes;
+  await pool?.end();
+  pool = null;
+}
+
+/** Tests only: forget the in-memory copy. */
+export function resetStoreForTests() {
+  cache = null;
 }

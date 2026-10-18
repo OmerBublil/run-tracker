@@ -1,0 +1,28 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repository.
+# Render prompts for every `sync: false` value when the blueprint is first applied.
+services:
+  - type: web
+    name: run-tracker
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # The password for opening the app. Pick a long one; the phone remembers it.
+      - key: APP_PASSWORD
+        sync: false
+      # Signs the login cookie. Generated once by Render; nothing to fill in.
+      - key: SESSION_SECRET
+        generateValue: true
+      # Neon connection string (postgresql://…?sslmode=require). The free web service has no disk.
+      - key: DATABASE_URL
+        sync: false
+      - key: STRAVA_CLIENT_ID
+        sync: false
+      - key: STRAVA_CLIENT_SECRET
+        sync: false
