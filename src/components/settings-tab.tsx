@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { DEFAULT_RUN_DAYS, type Dashboard, type Settings } from "../../shared/types.ts";
 import { api, EXPORT_URL, STRAVA_CONNECT_URL, type WebhookStatus } from "../api.ts";
+import { Notifications } from "./notifications.tsx";
 
 export function PlanDropzone({ onFile, compact = false }: { onFile: (file: File) => void; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
@@ -246,6 +247,8 @@ export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePl
         <p className="card-note">באילו ימים בשבוע רצים. ריצה 1 נופלת על היום הראשון, ריצה 2 על השני, וכן הלאה.</p>
         <RunDays settings={data.settings} onSave={onSettings} />
       </section>
+
+      <Notifications />
 
       <CalendarLink />
 

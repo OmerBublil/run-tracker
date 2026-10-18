@@ -49,6 +49,8 @@ export interface Db {
   /** Morning Apple Health numbers by date, sent by the iPhone Shortcut. */
   readiness: Record<string, ReadinessEntry>;
   debriefs: Record<string, Debrief>;
+  /** Devices that asked for notifications. */
+  pushSubscriptions: { endpoint: string; keys: { p256dh: string; auth: string }; createdAt: string }[];
 }
 
 /**
@@ -69,6 +71,7 @@ const empty = (): Db => ({
   secrets: {},
   readiness: {},
   debriefs: {},
+  pushSubscriptions: [],
 });
 
 const withDefaults = (stored: Partial<Db> | null): Db => ({ ...empty(), ...stored });

@@ -12,7 +12,8 @@ import { exportWorkbook } from "./export.ts";
 import { parsePlan } from "./plan-parser.ts";
 import { planStart, resolveSchedule } from "./schedule.ts";
 import { buildCalendar } from "./calendar.ts";
-import { writeDebriefs } from "./debrief.ts";
+import { onDebrief, writeDebriefs } from "./debrief.ts";
+import * as push from "./push.ts";
 import * as webhook from "./webhook.ts";
 import { flushStore, load, save, secret } from "./store.ts";
 import * as strava from "./strava.ts";
@@ -86,6 +87,17 @@ const saved = async (res: Response) => {
   await flushStore();
   res.json(dashboard());
 };
+
+/** A finished summary goes to every phone that asked for notifications. */
+onDebrief(async (debrief, w) => {
+  await push.notifyAll({
+    title: `ריצה ${w.index} של שבוע ${w.week} נקלטה ✓`,
+    body: debrief.text.length > 220 ? `${debrief.text.slice(0, 217)}…` : debrief.text,
+    url: "/#today",
+    tag: `debrief-${w.id}`,
+  });
+  await flushStore();
+});
 
 export function createApp() {
   const app = express();
@@ -346,6 +358,39 @@ export function createApp() {
       refined.catch((e) => console.error("debriefs:", e));
       await flushStore();
       res.json({ ...dashboard(), synced: count });
+    }),
+  );
+
+  // --- Notifications -------------------------------------------------------------------------
+
+  app.get("/api/push/key", (_req, res) => {
+    res.json({ publicKey: push.publicKey() });
+  });
+  app.post(
+    "/api/push/subscribe",
+    wrap(async (req, res) => {
+      if (!push.subscribe((req.body as { subscription?: unknown })?.subscription)) {
+        res.status(400).json({ error: "Invalid subscription" });
+        return;
+      }
+      await flushStore();
+      res.json({ ok: true });
+    }),
+  );
+  app.post(
+    "/api/push/unsubscribe",
+    wrap(async (req, res) => {
+      push.unsubscribe(String((req.body as { endpoint?: unknown })?.endpoint ?? ""));
+      await flushStore();
+      res.json({ ok: true });
+    }),
+  );
+  app.post(
+    "/api/push/test",
+    wrap(async (_req, res) => {
+      const result = await push.notifyAll({ title: "בדיקה ✓", body: "ההתראות עובדות. אחרי כל ריצה יגיע לכאן סיכום.", url: "/#today", tag: "test" });
+      await flushStore();
+      res.json(result);
     }),
   );
 

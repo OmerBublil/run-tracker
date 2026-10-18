@@ -43,6 +43,10 @@ export const api = {
   disconnect: () => call<Dashboard>("/strava/disconnect", { method: "POST" }),
   webhook: () => call<WebhookStatus>("/strava/webhook/status"),
   setWebhook: (on: boolean) => call<WebhookStatus>(`/strava/webhook/${on ? "enable" : "disable"}`, { method: "POST" }),
+  pushKey: () => call<{ publicKey: string }>("/push/key"),
+  pushSubscribe: (subscription: PushSubscriptionJSON) => call<{ ok: true }>("/push/subscribe", json("POST", { subscription })),
+  pushUnsubscribe: (endpoint: string) => call<{ ok: true }>("/push/unsubscribe", json("POST", { endpoint })),
+  pushTest: () => call<{ sent: number; removed: number }>("/push/test", { method: "POST" }),
   links: () => call<{ calendar: string; readiness: string }>("/links"),
 };
 
