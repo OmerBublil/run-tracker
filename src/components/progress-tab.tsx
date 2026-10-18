@@ -2,6 +2,7 @@ import { resultOf } from "../../shared/format.ts";
 import { checkTarget } from "../../shared/targets.ts";
 import type { Dashboard } from "../../shared/types.ts";
 import { daysUntil, km } from "../workout-view.ts";
+import { FitnessChart } from "./fitness-chart.tsx";
 import { VolumeChart } from "./volume-chart.tsx";
 
 export function ProgressTab({ data, onWeek }: { data: Dashboard; onWeek: (week: number) => void }) {
@@ -59,6 +60,8 @@ export function ProgressTab({ data, onWeek }: { data: Dashboard; onWeek: (week: 
           </div>
         </dl>
       </section>
+
+      <FitnessChart workouts={data.workouts} />
 
       <VolumeChart workouts={data.workouts} currentWeek={data.currentWeek} />
 

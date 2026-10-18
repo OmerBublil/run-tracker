@@ -1777,3 +1777,66 @@ code {
   color: var(--accent-ink);
   border-color: transparent;
 }
+
+/* ---------- Fitness ---------- */
+
+.fitness-headline {
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  color: var(--ink-2);
+}
+.fitness-number {
+  font-size: 2.4rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1;
+}
+.fitness-box {
+  position: relative;
+  min-inline-size: 0;
+  overflow: hidden;
+  margin-block-start: 0.5rem;
+}
+.fitness-box svg {
+  display: block;
+  direction: ltr;
+}
+.fitness-box .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.fitness-box .axis {
+  fill: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.fitness-line {
+  fill: none;
+  stroke: var(--chart-done);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.fitness-dot {
+  fill: var(--chart-done);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.fitness-box .hit {
+  fill: transparent;
+}
+.estimate {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.75rem 0 0;
+  padding: 0.7rem;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+.estimate strong {
+  color: var(--ink);
+  font-size: 1rem;
+}
