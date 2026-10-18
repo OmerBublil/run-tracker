@@ -1,10 +1,21 @@
 import type { Dashboard, ResolvedWorkout } from "../../shared/types.ts";
 import { KIND_LABEL, kindOf, km, stepsOf, weekRange } from "../workout-view.ts";
 
-/** The first open workout of this week, or the next one coming up. */
+/** The first open workout of this week, the next one coming up, or (before a race date is set) the first one. */
 export function nextWorkout(workouts: ResolvedWorkout[]): ResolvedWorkout | null {
-  return workouts.find((w) => w.state === "current") ?? workouts.find((w) => w.state === "upcoming") ?? null;
+  return (
+    workouts.find((w) => w.state === "current") ??
+    workouts.find((w) => w.state === "upcoming") ??
+    workouts.find((w) => w.state === "unscheduled") ??
+    null
+  );
 }
+
+const EYEBROW: Partial<Record<ResolvedWorkout["state"], string>> = {
+  current: "הריצה הבאה השבוע",
+  upcoming: "הריצה הבאה",
+  unscheduled: "הריצה הראשונה בתוכנית",
+};
 
 export function NextRun({ data }: { data: Dashboard }) {
   const w = nextWorkout(data.workouts);
@@ -19,7 +30,7 @@ export function NextRun({ data }: { data: Dashboard }) {
 
   return (
     <section className={`panel next-run kind-${kind}`} aria-labelledby="next-run-title">
-      <p className="eyebrow">{w.state === "current" ? "הריצה הבאה השבוע" : "הריצה הבאה"}</p>
+      <p className="eyebrow">{EYEBROW[w.state]}</p>
       <h2 id="next-run-title">
         שבוע {w.week} · ריצה {w.index} · {KIND_LABEL[kind]}
         {w.status === "optional" && <span className="tag tag-optional">אופציונלי</span>}

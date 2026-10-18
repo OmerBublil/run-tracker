@@ -57,7 +57,13 @@ app.post(
   express.raw({ type: "*/*", limit: "10mb" }),
   wrap(async (req, res) => {
     const fileName = decodeURIComponent(String(req.header("x-file-name") ?? "plan.xlsx"));
-    const plan = parsePlan(req.body as Buffer, fileName);
+    let plan;
+    try {
+      plan = parsePlan(req.body as Buffer, fileName);
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+      return;
+    }
     savePlanFile(req.body as Buffer);
     save((db) => {
       db.plan = plan;
