@@ -45,6 +45,16 @@ export interface CoachView {
   proposals: CoachProposal[];
 }
 
+/** A short summary of a run, written right after it syncs. */
+export interface Debrief {
+  workoutId: string;
+  activityId: number;
+  text: string;
+  /** "auto" from the numbers alone; "claude" once the coach has written it. */
+  source: "auto" | "claude";
+  at: string;
+}
+
 export interface WeekInfo {
   week: number;
   goal: string;
@@ -142,6 +152,8 @@ export interface Dashboard {
   authRequired: boolean;
   /** This morning's readiness, when the Shortcut has sent today's numbers. */
   readiness: ReadinessAssessment | null;
+  /** Post-run summaries by workout id. */
+  debriefs: Record<string, Debrief>;
   strava: StravaState;
   workouts: ResolvedWorkout[];
   unmatched: Activity[];

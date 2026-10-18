@@ -62,11 +62,11 @@ export type CoachEvent =
 
 /** The streaming part of the SDK the coach uses; tests pass a fake. */
 export interface CoachClient {
-  beta: { messages: { stream: Anthropic["beta"]["messages"]["stream"] } };
+  beta: { messages: { stream: Anthropic["beta"]["messages"]["stream"]; create: Anthropic["beta"]["messages"]["create"] } };
 }
 
 let client: CoachClient | null = null;
-const getClient = (): CoachClient => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY?.trim() }));
+export const getClient = (): CoachClient => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY?.trim() }));
 /** Tests only. */
 export function setCoachClient(c: CoachClient | null) {
   client = c;

@@ -17,6 +17,7 @@ import {
   weekdayDate,
   weekRange,
 } from "../workout-view.ts";
+import { DebriefNote } from "./debrief-card.tsx";
 import { ManualLogForm } from "./manual-log-form.tsx";
 import { RunAnalysis } from "./run-analysis.tsx";
 
@@ -54,6 +55,7 @@ export function WorkoutSheet({ workout, data, onLog, onRevert, onClose }: Props)
         <SheetBody
           key={workout.id}
           w={workout}
+          data={data}
           hrZone={data.plan?.hrZone ?? null}
           linkable={linkableFor(workout, data)}
           onLog={(patch) => onLog(workout.id, patch)}
@@ -81,6 +83,7 @@ function linkableFor(w: ResolvedWorkout, data: Dashboard): Activity[] {
 
 interface BodyProps {
   w: ResolvedWorkout;
+  data: Dashboard;
   hrZone: Plan["hrZone"];
   linkable: Activity[];
   onLog: (patch: LogPatch) => Promise<void>;
@@ -88,7 +91,7 @@ interface BodyProps {
   onClose: () => void;
 }
 
-function SheetBody({ w, hrZone, linkable, onLog, onRevert, onClose }: BodyProps) {
+function SheetBody({ w, data, hrZone, linkable, onLog, onRevert, onClose }: BodyProps) {
   const [editingManual, setEditingManual] = useState(false);
   const kind = kindOf(w);
   const result = resultOf(w);
@@ -118,6 +121,8 @@ function SheetBody({ w, hrZone, linkable, onLog, onRevert, onClose }: BodyProps)
         </span>
         {w.target && <span className="target-chip">יעד {targetText(w.target)}</span>}
       </div>
+
+      <DebriefNote data={data} workout={w} />
 
       {result && (
         <ResultStats

@@ -35,7 +35,10 @@ function fakeClient(replies: (Block[] | Error)[]) {
       },
     };
   };
-  setCoachClient({ beta: { messages: { stream: stream as never } } });
+  const create = async () => {
+    throw new Error("create is not scripted in this test");
+  };
+  setCoachClient({ beta: { messages: { stream: stream as never, create: create as never } } });
   return requests;
 }
 

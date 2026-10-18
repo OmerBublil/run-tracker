@@ -2,6 +2,7 @@ import { resultOf } from "../../shared/format.ts";
 import type { Dashboard, ResolvedWorkout, Settings } from "../../shared/types.ts";
 import type { LogPatch } from "../api.ts";
 import { activityLabel, km, weekRange } from "../workout-view.ts";
+import { DebriefCard } from "./debrief-card.tsx";
 import { NextRun, nextWorkout } from "./next-run.tsx";
 import { ReadinessCard } from "./readiness-card.tsx";
 import { RaceDateBanner } from "./settings-tab.tsx";
@@ -26,6 +27,7 @@ export function TodayTab({ data, onOpen, onLog, onSettings }: Props) {
     <>
       {!data.settings.raceDate && <RaceDateBanner settings={data.settings} onSave={onSettings} />}
       <ReadinessCard data={data} />
+      <DebriefCard data={data} onOpen={onOpen} />
       <NextRun data={data} onOpen={onOpen} />
 
       {week != null && (

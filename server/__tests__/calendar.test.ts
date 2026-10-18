@@ -24,6 +24,7 @@ describe("buildCalendar", () => {
     settings,
     authRequired: false,
     readiness: null,
+    debriefs: {},
     strava: { configured: false, connected: false, athleteName: null, lastSyncAt: null },
     ...resolveSchedule({ plan, settings, activities: [], logs: {}, today: "2026-10-18" }),
   };

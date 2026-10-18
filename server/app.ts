@@ -12,6 +12,7 @@ import { exportWorkbook } from "./export.ts";
 import { parsePlan } from "./plan-parser.ts";
 import { planStart, resolveSchedule } from "./schedule.ts";
 import { buildCalendar } from "./calendar.ts";
+import { writeDebriefs } from "./debrief.ts";
 import { flushStore, load, save, secret } from "./store.ts";
 import * as strava from "./strava.ts";
 
@@ -33,6 +34,7 @@ export function dashboard(): Dashboard {
     settings: db.settings,
     authRequired: authRequired(),
     readiness: assessReadiness(Object.values(db.readiness), localToday()),
+    debriefs: db.debriefs,
     strava: {
       configured: strava.isConfigured(),
       connected: Boolean(db.strava.tokens),
@@ -329,6 +331,9 @@ export function createApp() {
       const db = load();
       const start = db.plan ? planStart(db.plan, db.settings) : null;
       const count = await strava.syncActivities(start ?? addDays(localToday(), -180));
+      // Template summaries are saved now and come back with this response; Claude's follow later.
+      const { refined } = writeDebriefs(dashboard(), localToday());
+      refined.catch((e) => console.error("debriefs:", e));
       await flushStore();
       res.json({ ...dashboard(), synced: count });
     }),
