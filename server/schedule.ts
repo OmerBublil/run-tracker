@@ -1,0 +1,116 @@
+import type {
+  Activity,
+  Plan,
+  ResolvedState,
+  ResolvedWorkout,
+  Settings,
+  WorkoutLog,
+} from "../shared/types.ts";
+import { addDays, startOfWeek } from "./dates.ts";
+
+export interface ScheduleInput {
+  plan: Plan;
+  settings: Settings;
+  activities: Activity[];
+  logs: Record<string, WorkoutLog>;
+  today: string;
+}
+
+export interface ScheduleResult {
+  workouts: ResolvedWorkout[];
+  unmatched: Activity[];
+  currentWeek: number | null;
+}
+
+/** Week 1's first day, counted back from the week the race falls in (the plan's last week). */
+export function planStart(plan: Plan, settings: Settings): string | null {
+  if (!settings.raceDate) return null;
+  const lastWeek = Math.max(...plan.workouts.map((w) => w.week));
+  return addDays(startOfWeek(settings.raceDate, settings.weekStartsOn), -(lastWeek - 1) * 7);
+}
+
+const day = (a: Activity) => a.startLocal.slice(0, 10);
+
+/**
+ * Pairs runs with workouts. Pins win; then, per week, the week's remaining runs fill the
+ * week's remaining workouts in order. With fewer runs than workouts, optional workouts are
+ * dropped first, so two runs in a 1-2(optional)-3 week land on workouts 1 and 3.
+ */
+export function resolveSchedule({ plan, settings, activities, logs, today }: ScheduleInput): ScheduleResult {
+  const start = planStart(plan, settings);
+  const lastWeek = Math.max(...plan.workouts.map((w) => w.week));
+  const weekStart = (week: number) => (start ? addDays(start, (week - 1) * 7) : null);
+  const end = start ? addDays(start, lastWeek * 7) : null;
+
+  const byId = new Map(activities.map((a) => [a.id, a]));
+  const used = new Set<number>();
+  const assigned = new Map<string, { activity: Activity; by: "auto" | "manual" }>();
+
+  for (const w of plan.workouts) {
+    const pinned = logs[w.id]?.activityId;
+    if (typeof pinned === "number" && byId.has(pinned)) {
+      assigned.set(w.id, { activity: byId.get(pinned)!, by: "manual" });
+      used.add(pinned);
+    }
+  }
+
+  if (start) {
+    for (let week = 1; week <= lastWeek; week++) {
+      const from = weekStart(week)!;
+      const to = addDays(from, 7);
+      const runs = activities
+        .filter((a) => !used.has(a.id) && day(a) >= from && day(a) < to)
+        .sort((a, b) => a.startLocal.localeCompare(b.startLocal));
+      let open = plan.workouts
+        .filter((w) => w.week === week && !assigned.has(w.id))
+        .filter((w) => {
+          const log = logs[w.id] ?? {};
+          return log.activityId === undefined && !log.skipped && !log.manual;
+        })
+        .sort((a, b) => a.index - b.index);
+
+      let extra = open.length - runs.length;
+      if (extra > 0) {
+        open = open.filter((w) => !(w.status === "optional" && extra-- > 0));
+      }
+      runs.slice(0, open.length).forEach((activity, i) => {
+        assigned.set(open[i].id, { activity, by: "auto" });
+        used.add(activity.id);
+      });
+    }
+  }
+
+  const workouts = plan.workouts.map<ResolvedWorkout>((w) => {
+    const log = logs[w.id] ?? {};
+    const match = assigned.get(w.id) ?? null;
+    const ws = weekStart(w.week);
+    let state: ResolvedState;
+    if (match || log.manual) state = "done";
+    else if (log.skipped) state = "skipped";
+    else if (!ws) state = "unscheduled";
+    else if (addDays(ws, 7) <= today) state = "missed";
+    else if (ws <= today) state = "current";
+    else state = "upcoming";
+    return {
+      ...w,
+      weekStart: ws,
+      state,
+      activity: match?.activity ?? null,
+      matchedBy: match ? match.by : log.manual ? "logged" : null,
+      log,
+    };
+  });
+
+  const unmatched =
+    start && end
+      ? activities
+          .filter((a) => !used.has(a.id) && day(a) >= start && day(a) < end)
+          .sort((a, b) => b.startLocal.localeCompare(a.startLocal))
+      : [];
+
+  let currentWeek: number | null = null;
+  if (start && today >= start && today < end!) {
+    currentWeek = Math.floor((Date.parse(today) - Date.parse(start)) / (7 * 86_400_000)) + 1;
+  }
+  return { workouts, unmatched, currentWeek };
+}

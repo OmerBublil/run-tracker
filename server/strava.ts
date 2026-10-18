@@ -1,0 +1,130 @@
+import type { Activity } from "../shared/types.ts";
+import { load, save, type StravaTokens } from "./store.ts";
+
+const AUTH_URL = "https://www.strava.com/oauth/authorize";
+const TOKEN_URL = "https://www.strava.com/oauth/token";
+const API = "https://www.strava.com/api/v3";
+
+/** Strava sport types that count as a run. Walks are left out on purpose. */
+const RUN_TYPES = new Set(["Run", "TrailRun", "VirtualRun"]);
+
+const env = () => ({
+  clientId: process.env.STRAVA_CLIENT_ID ?? "",
+  clientSecret: process.env.STRAVA_CLIENT_SECRET ?? "",
+  redirectUri: process.env.STRAVA_REDIRECT_URI ?? "http://localhost:5173/api/strava/callback",
+});
+
+export const isConfigured = () => Boolean(env().clientId && env().clientSecret);
+
+export function authorizeUrl(state: string): string {
+  const { clientId, redirectUri } = env();
+  const q = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    approval_prompt: "auto",
+    scope: "read,activity:read_all",
+    state,
+  });
+  return `${AUTH_URL}?${q}`;
+}
+
+interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+  athlete?: { firstname?: string; lastname?: string };
+}
+
+async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
+  const { clientId, clientSecret } = env();
+  const res = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, ...body }),
+  });
+  if (!res.ok) throw new Error(`Strava token request failed (${res.status}): ${await res.text()}`);
+  return (await res.json()) as TokenResponse;
+}
+
+const toTokens = (t: TokenResponse): StravaTokens => ({
+  accessToken: t.access_token,
+  refreshToken: t.refresh_token,
+  expiresAt: t.expires_at,
+});
+
+export async function exchangeCode(code: string) {
+  const t = await tokenRequest({ code, grant_type: "authorization_code" });
+  const name = [t.athlete?.firstname, t.athlete?.lastname].filter(Boolean).join(" ") || null;
+  save((db) => {
+    db.strava.tokens = toTokens(t);
+    db.strava.athleteName = name;
+  });
+}
+
+async function accessToken(): Promise<string> {
+  const tokens = load().strava.tokens;
+  if (!tokens) throw new Error("Strava is not connected");
+  if (tokens.expiresAt - 120 > Date.now() / 1000) return tokens.accessToken;
+  const t = await tokenRequest({ refresh_token: tokens.refreshToken, grant_type: "refresh_token" });
+  save((db) => {
+    db.strava.tokens = toTokens(t);
+  });
+  return t.access_token;
+}
+
+interface StravaActivity {
+  id: number;
+  name: string;
+  sport_type?: string;
+  type: string;
+  start_date_local: string;
+  distance: number;
+  moving_time: number;
+  elapsed_time: number;
+  average_heartrate?: number;
+  max_heartrate?: number;
+}
+
+export function toActivity(a: StravaActivity): Activity {
+  return {
+    id: a.id,
+    name: a.name,
+    sportType: a.sport_type ?? a.type,
+    // Strava suffixes the local time with "Z" although it is not UTC; keep the wall-clock part.
+    startLocal: a.start_date_local.slice(0, 19),
+    distanceM: a.distance,
+    movingS: a.moving_time,
+    elapsedS: a.elapsed_time,
+    avgHr: a.average_heartrate != null ? Math.round(a.average_heartrate) : null,
+    maxHr: a.max_heartrate != null ? Math.round(a.max_heartrate) : null,
+  };
+}
+
+/** Pulls every run since `afterDay` and upserts it. Returns how many runs were seen. */
+export async function syncActivities(afterDay: string): Promise<number> {
+  const token = await accessToken();
+  const after = Math.floor(Date.parse(`${afterDay}T00:00:00Z`) / 1000) - 86_400;
+  const runs: Activity[] = [];
+  for (let page = 1; page < 20; page++) {
+    const q = new URLSearchParams({ after: String(after), per_page: "200", page: String(page) });
+    const res = await fetch(`${API}/athlete/activities?${q}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error(`Strava activities request failed (${res.status}): ${await res.text()}`);
+    const batch = (await res.json()) as StravaActivity[];
+    runs.push(...batch.filter((a) => RUN_TYPES.has(a.sport_type ?? a.type)).map(toActivity));
+    if (batch.length < 200) break;
+  }
+  save((db) => {
+    for (const run of runs) db.activities[String(run.id)] = run;
+    db.strava.lastSyncAt = new Date().toISOString();
+  });
+  return runs.length;
+}
+
+export function disconnect() {
+  save((db) => {
+    db.strava = { tokens: null, athleteName: null, lastSyncAt: null };
+  });
+}

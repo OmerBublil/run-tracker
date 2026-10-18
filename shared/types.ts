@@ -1,0 +1,93 @@
+export type WorkoutStatus = "planned" | "optional";
+
+export interface Workout {
+  id: string; // "w<week>-<index>"
+  week: number;
+  index: number;
+  type: string;
+  description: string;
+  intensity: string;
+  rule: string;
+  status: WorkoutStatus;
+}
+
+export interface WeekInfo {
+  week: number;
+  goal: string;
+  note: string;
+}
+
+export interface Tip {
+  topic: string;
+  text: string;
+}
+
+export interface Plan {
+  name: string;
+  uploadedAt: string;
+  weeks: WeekInfo[];
+  workouts: Workout[];
+  tips: Tip[];
+  hrZone: { min: number; max: number } | null;
+}
+
+export interface Activity {
+  id: number;
+  name: string;
+  sportType: string;
+  /** Local wall-clock time of the start, "YYYY-MM-DDTHH:mm:ss" */
+  startLocal: string;
+  distanceM: number;
+  movingS: number;
+  elapsedS: number;
+  avgHr: number | null;
+  maxHr: number | null;
+}
+
+export interface ManualResult {
+  date: string;
+  distanceKm: number | null;
+  minutes: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+}
+
+export interface WorkoutLog {
+  /** Activity pinned by hand; null means "do not auto-match anything here" */
+  activityId?: number | null;
+  manual?: ManualResult | null;
+  skipped?: boolean;
+  effort?: number | null;
+  notes?: string;
+}
+
+export interface Settings {
+  raceDate: string | null; // YYYY-MM-DD
+  weekStartsOn: 0 | 1; // 0 = Sunday, 1 = Monday
+}
+
+export interface StravaState {
+  configured: boolean;
+  connected: boolean;
+  athleteName: string | null;
+  lastSyncAt: string | null;
+}
+
+export type ResolvedState = "done" | "skipped" | "missed" | "current" | "upcoming" | "unscheduled";
+
+export interface ResolvedWorkout extends Workout {
+  weekStart: string | null;
+  state: ResolvedState;
+  activity: Activity | null;
+  matchedBy: "auto" | "manual" | "logged" | null;
+  log: WorkoutLog;
+}
+
+export interface Dashboard {
+  plan: Plan | null;
+  settings: Settings;
+  strava: StravaState;
+  workouts: ResolvedWorkout[];
+  unmatched: Activity[];
+  currentWeek: number | null;
+}
