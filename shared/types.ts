@@ -90,6 +90,9 @@ export interface ResolvedWorkout extends Workout {
   log: WorkoutLog;
 }
 
+/** Runs this many days before week 1 still count toward week 1: people often start a day or two early. */
+export const EARLY_START_DAYS = 3;
+
 export interface Dashboard {
   plan: Plan | null;
   settings: Settings;

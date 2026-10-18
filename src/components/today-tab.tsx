@@ -67,7 +67,10 @@ function UnmatchedRuns({ data, onLog }: { data: Dashboard; onLog: (id: string, p
       <ul className="unmatched">
         {data.unmatched.map((a) => {
           const day = a.startLocal.slice(0, 10);
-          const options = data.workouts.filter((w) => w.weekStart && day >= w.weekStart && day < addWeek(w.weekStart));
+          // A run just before the plan starts can go to week 1.
+          const options = data.workouts.filter(
+            (w) => w.weekStart && day < addWeek(w.weekStart) && (day >= w.weekStart || w.week === 1),
+          );
           return (
             <li key={a.id}>
               <span>{activityLabel(a)}</span>

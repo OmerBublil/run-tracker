@@ -99,6 +99,19 @@ describe("resolveSchedule", () => {
     expect(r.unmatched).toEqual([]);
   });
 
+  it("counts a run from the days just before week 1 as week 1", () => {
+    const r = resolveSchedule({
+      plan,
+      settings,
+      logs: {},
+      today: "2026-11-01",
+      // Saturday before week 1 (which starts Sunday 2026-11-01), and one far too early.
+      activities: [run(1, "2026-10-31T19:03:00"), run(2, "2026-10-20T07:00:00")],
+    });
+    expect(r.workouts.find((w) => w.id === "w1-1")?.activity?.id).toBe(1);
+    expect(r.unmatched).toEqual([]);
+  });
+
   it("leaves everything unscheduled without a race date", () => {
     const r = resolveSchedule({
       plan,

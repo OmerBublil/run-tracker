@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { resultOf } from "../../shared/format.ts";
 import { zoneSplit, type ZoneSplit } from "../../shared/heart-rate.ts";
 import { checkTarget, type TargetCheck } from "../../shared/targets.ts";
-import type { Activity, Dashboard, Plan, ResolvedWorkout } from "../../shared/types.ts";
+import { EARLY_START_DAYS, type Activity, type Dashboard, type Plan, type ResolvedWorkout } from "../../shared/types.ts";
 import type { LogPatch } from "../api.ts";
 import {
   activityLabel,
@@ -61,13 +61,15 @@ export function WorkoutSheet({ workout, data, onLog, onClose }: Props) {
   );
 }
 
+const addDays = (day: string, n: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const addWeek = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
 
 /** Runs from the same week that are not already on this workout, unmatched first. */
 function linkableFor(w: ResolvedWorkout, data: Dashboard): Activity[] {
   if (!w.weekStart) return [];
-  const from = w.weekStart;
-  const to = addWeek(from);
+  const to = addWeek(w.weekStart);
+  const from = w.week === 1 ? addDays(w.weekStart, -EARLY_START_DAYS) : w.weekStart;
   const inWeek = (a: Activity) => a.startLocal.slice(0, 10) >= from && a.startLocal.slice(0, 10) < to;
   const others = data.workouts.filter((o) => o.id !== w.id && o.activity && inWeek(o.activity)).map((o) => o.activity!);
   return [...data.unmatched.filter(inWeek), ...others];

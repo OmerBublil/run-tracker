@@ -1,10 +1,11 @@
-import type {
-  Activity,
-  Plan,
-  ResolvedState,
-  ResolvedWorkout,
-  Settings,
-  WorkoutLog,
+import {
+  EARLY_START_DAYS,
+  type Activity,
+  type Plan,
+  type ResolvedState,
+  type ResolvedWorkout,
+  type Settings,
+  type WorkoutLog,
 } from "../shared/types.ts";
 import { targetOf } from "../shared/targets.ts";
 import { addDays, startOfWeek } from "./dates.ts";
@@ -41,7 +42,8 @@ export const isAccidental = (a: Activity) => a.distanceM < 500 || a.movingS < 24
 /**
  * Pairs runs with workouts. Pins win; then, per week, the week's remaining runs fill the
  * week's remaining workouts in order. With fewer runs than workouts, optional workouts are
- * dropped first, so two runs in a 1-2(optional)-3 week land on workouts 1 and 3.
+ * dropped first, so two runs in a 1-2(optional)-3 week land on workouts 1 and 3. Week 1 also takes
+ * runs from the few days before it starts (EARLY_START_DAYS).
  */
 export function resolveSchedule({ plan, settings, activities, logs, today }: ScheduleInput): ScheduleResult {
   const start = planStart(plan, settings);
@@ -64,8 +66,8 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
 
   if (start) {
     for (let week = 1; week <= lastWeek; week++) {
-      const from = weekStart(week)!;
-      const to = addDays(from, 7);
+      const to = addDays(weekStart(week)!, 7);
+      const from = week === 1 ? addDays(start, -EARLY_START_DAYS) : weekStart(week)!;
       const runs = real
         .filter((a) => !used.has(a.id) && day(a) >= from && day(a) < to)
         .sort((a, b) => a.startLocal.localeCompare(b.startLocal));
@@ -113,7 +115,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
   const unmatched =
     start && end
       ? real
-          .filter((a) => !used.has(a.id) && day(a) >= start && day(a) < end)
+          .filter((a) => !used.has(a.id) && day(a) >= addDays(start, -EARLY_START_DAYS) && day(a) < end)
           .sort((a, b) => b.startLocal.localeCompare(a.startLocal))
       : [];
 
