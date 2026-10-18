@@ -18,6 +18,7 @@ import {
   weekRange,
 } from "../workout-view.ts";
 import { ManualLogForm } from "./manual-log-form.tsx";
+import { RunAnalysis } from "./run-analysis.tsx";
 
 interface Props {
   workout: ResolvedWorkout | null;
@@ -123,6 +124,8 @@ function SheetBody({ w, hrZone, linkable, onLog, onClose }: BodyProps) {
           activity={w.activity}
         />
       )}
+
+      <RunAnalysis workout={w} hrZone={hrZone} />
 
       <section className="sheet-section" aria-labelledby="sheet-steps">
         <h3 id="sheet-steps">מה עושים</h3>

@@ -1,4 +1,5 @@
 import { buildHistogram } from "../shared/heart-rate.ts";
+import { detectSegments, toSeries } from "../shared/segments.ts";
 import type { Activity } from "../shared/types.ts";
 import { load, save, type StravaTokens } from "./store.ts";
 
@@ -140,7 +141,7 @@ export async function syncActivities(afterDay: string): Promise<number> {
     for (const run of runs) db.activities[String(run.id)] = { ...db.activities[String(run.id)], ...run };
     db.strava.lastSyncAt = new Date().toISOString();
   });
-  await fetchHeartRates(token);
+  await fetchStreams(token);
   return runs.length;
 }
 
@@ -150,29 +151,43 @@ const STREAMS_PER_SYNC = 40;
 interface StreamSet {
   time?: { data: number[] };
   heartrate?: { data: number[] };
+  velocity_smooth?: { data: number[] };
+  distance?: { data: number[] };
 }
 
-/** Fetches the heart-rate stream of runs that have one and were not fetched yet, newest first. */
-async function fetchHeartRates(token: string) {
+/** What the streams of one activity are boiled down to; null fields mean "fetched, not available". */
+export function analyseStreams(streams: StreamSet): Pick<Activity, "hrHistogram" | "segments" | "series"> {
+  const time = streams.time?.data;
+  const hr = streams.heartrate?.data ?? null;
+  const velocity = streams.velocity_smooth?.data;
+  const distance = streams.distance?.data;
+  const histogram = time && hr ? buildHistogram(time, hr) : null;
+  if (!time || !velocity || !distance) return { hrHistogram: histogram, segments: null, series: null };
+  const s = { time, velocity, distance, heartrate: hr };
+  return { hrHistogram: histogram, segments: detectSegments(s), series: toSeries(s) };
+}
+
+/**
+ * Fetches speed and heart-rate streams of runs not analysed yet, newest first, and keeps the
+ * heart-rate histogram, the running/walking segments and a thinned series for drawing.
+ */
+async function fetchStreams(token: string) {
   const pending = Object.values(load().activities)
-    .filter((a) => a.hasHr && a.hrHistogram === undefined)
+    .filter((a) => a.segments === undefined)
     .sort((a, b) => b.startLocal.localeCompare(a.startLocal))
     .slice(0, STREAMS_PER_SYNC);
   for (const a of pending) {
-    const res = await fetch(`${API}/activities/${a.id}/streams?keys=time,heartrate&key_by_type=true`, {
+    const keys = "time,distance,heartrate,velocity_smooth";
+    const res = await fetch(`${API}/activities/${a.id}/streams?keys=${keys}&key_by_type=true`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 429 || revoked(res)) break; // rate limited or revoked: stop here
-    let histogram: Activity["hrHistogram"] = null;
-    if (res.ok) {
-      const streams = (await res.json()) as StreamSet;
-      if (streams.time && streams.heartrate) histogram = buildHistogram(streams.time.data, streams.heartrate.data);
-    } else if (res.status !== 404) {
-      continue; // transient error: try again next sync
-    }
+    let result: ReturnType<typeof analyseStreams> = { hrHistogram: null, segments: null, series: null };
+    if (res.ok) result = analyseStreams((await res.json()) as StreamSet);
+    else if (res.status !== 404) continue; // transient error: try again next sync
     save((db) => {
       const stored = db.activities[String(a.id)];
-      if (stored) stored.hrHistogram = histogram;
+      if (stored) Object.assign(stored, result);
     });
   }
 }

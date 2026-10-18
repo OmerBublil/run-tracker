@@ -1,4 +1,5 @@
 import type { HrHistogram } from "./heart-rate.ts";
+import type { Segment, Series } from "./segments.ts";
 import type { Target } from "./targets.ts";
 
 export type WorkoutStatus = "planned" | "optional";
@@ -48,6 +49,10 @@ export interface Activity {
   hasHr?: boolean;
   /** Filled from the heart-rate stream; null once fetched and found empty, absent until then. */
   hrHistogram?: HrHistogram | null;
+  /** Running and walking stretches found in the speed stream; absent until the streams are fetched. */
+  segments?: Segment[] | null;
+  /** The activity thinned to one point every 10 s, for drawing. */
+  series?: Series | null;
 }
 
 export interface ManualResult {

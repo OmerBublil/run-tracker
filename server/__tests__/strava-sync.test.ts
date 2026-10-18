@@ -36,7 +36,18 @@ beforeAll(() => {
     if (url.includes("/athlete/activities")) {
       return json([activity(1, "Run", true), activity(2, "Walk", true), activity(3, "TrailRun", false), activity(4, "Run", true)]);
     }
-    if (url.includes("/activities/4/streams")) return json({ time: { data: [0, 10, 20] }, heartrate: { data: [140, 145, 150] } });
+    if (url.includes("/activities/4/streams")) {
+      // 2 minutes walking then 3 minutes running, one sample every 10 s.
+      const time = Array.from({ length: 31 }, (_, i) => i * 10);
+      const kmh = time.map((t) => (t < 120 ? 5.4 : 7.8));
+      const distance = time.map((_t, i) => kmh.slice(0, i).reduce((d, v) => d + (v / 3.6) * 10, 0));
+      return json({
+        time: { data: time },
+        heartrate: { data: time.map((t) => (t < 120 ? 140 : 150)) },
+        velocity_smooth: { data: kmh.map((v) => v / 3.6) },
+        distance: { data: distance },
+      });
+    }
     if (url.includes("/activities/1/streams")) return json({ message: "Rate Limit Exceeded" }, 429);
     return json({}, 404);
   });
@@ -45,19 +56,21 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 describe("syncActivities", () => {
-  it("keeps runs only, fetches heart-rate streams newest first and stops on rate limit", async () => {
+  it("keeps runs only, analyses streams newest first and stops on rate limit", async () => {
     expect(await syncActivities("2026-10-01")).toBe(3);
     const acts = load().activities;
     expect(Object.keys(acts).sort()).toEqual(["1", "3", "4"]);
-    expect(acts["4"]).toMatchObject({ avgHr: 145, maxHr: 161, hrHistogram: { "145": 10, "150": 10 } });
-    expect(acts["1"].hrHistogram).toBeUndefined(); // rate limited: retried next sync
-    expect(acts["3"].hrHistogram).toBeUndefined(); // no heart rate: never requested
-    expect(calls.filter((c) => c.includes("/streams"))).toHaveLength(2);
+    expect(acts["4"]).toMatchObject({ avgHr: 145, maxHr: 161, hrHistogram: { "140": 110, "150": 190 } });
+    expect(acts["4"].segments?.map((s) => s.kind)).toEqual(["walk", "run"]);
+    expect(acts["4"].series?.t).toHaveLength(31);
+    expect(acts["3"]).toMatchObject({ hrHistogram: null, segments: null }); // fetched, nothing there
+    expect(acts["1"].segments).toBeUndefined(); // rate limited: retried next sync
+    expect(calls.filter((c) => c.includes("/streams"))).toHaveLength(3);
   });
 
   it("keeps a fetched histogram when the activity list is synced again", async () => {
     await syncActivities("2026-10-01");
-    expect(load().activities["4"].hrHistogram).toEqual({ "145": 10, "150": 10 });
+    expect(load().activities["4"].hrHistogram).toEqual({ "140": 110, "150": 190 });
   });
 
   it("forgets the connection when Strava says the access was revoked", async () => {
