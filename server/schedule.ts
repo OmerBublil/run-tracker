@@ -33,6 +33,12 @@ export function planStart(plan: Plan, settings: Settings): string | null {
 const day = (a: Activity) => a.startLocal.slice(0, 10);
 
 /**
+ * A watch started by mistake (a few dozen metres, a minute or two). Left out of matching and of the
+ * extra-runs list, so it cannot take the slot of the real run that follows.
+ */
+export const isAccidental = (a: Activity) => a.distanceM < 500 || a.movingS < 240;
+
+/**
  * Pairs runs with workouts. Pins win; then, per week, the week's remaining runs fill the
  * week's remaining workouts in order. With fewer runs than workouts, optional workouts are
  * dropped first, so two runs in a 1-2(optional)-3 week land on workouts 1 and 3.
@@ -44,6 +50,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
   const end = start ? addDays(start, lastWeek * 7) : null;
 
   const byId = new Map(activities.map((a) => [a.id, a]));
+  const real = activities.filter((a) => !isAccidental(a));
   const used = new Set<number>();
   const assigned = new Map<string, { activity: Activity; by: "auto" | "manual" }>();
 
@@ -59,7 +66,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
     for (let week = 1; week <= lastWeek; week++) {
       const from = weekStart(week)!;
       const to = addDays(from, 7);
-      const runs = activities
+      const runs = real
         .filter((a) => !used.has(a.id) && day(a) >= from && day(a) < to)
         .sort((a, b) => a.startLocal.localeCompare(b.startLocal));
       let open = plan.workouts
@@ -105,7 +112,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
 
   const unmatched =
     start && end
-      ? activities
+      ? real
           .filter((a) => !used.has(a.id) && day(a) >= start && day(a) < end)
           .sort((a, b) => b.startLocal.localeCompare(a.startLocal))
       : [];

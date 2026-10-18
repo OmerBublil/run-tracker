@@ -86,6 +86,19 @@ describe("resolveSchedule", () => {
     expect(r.currentWeek).toBeNull();
   });
 
+  it("ignores a watch started by mistake, so the real run that follows gets the slot", () => {
+    const blip = { ...run(7, "2026-11-02T06:58:00"), distanceM: 110, movingS: 76 };
+    const r = resolveSchedule({
+      plan,
+      settings,
+      logs: {},
+      today: "2026-11-03",
+      activities: [blip, run(8, "2026-11-02T07:03:00")],
+    });
+    expect(r.workouts.find((w) => w.id === "w1-1")?.activity?.id).toBe(8);
+    expect(r.unmatched).toEqual([]);
+  });
+
   it("leaves everything unscheduled without a race date", () => {
     const r = resolveSchedule({
       plan,
