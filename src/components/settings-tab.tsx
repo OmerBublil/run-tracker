@@ -76,7 +76,13 @@ function RaceDateField({ settings, onSave }: { settings: Settings; onSave: (patc
         <input
           type="date"
           defaultValue={settings.raceDate ?? ""}
-          onChange={(e) => e.target.value && onSave({ raceDate: e.target.value })}
+          // Saved once the date is complete: while the year is typed the value passes through "0002-…".
+          onChange={(e) => {
+            if (Number(e.target.value.slice(0, 4)) >= 2000) onSave({ raceDate: e.target.value });
+          }}
+          onBlur={(e) => {
+            if (e.target.value !== (settings.raceDate ?? "")) onSave({ raceDate: e.target.value || null });
+          }}
         />
       </label>
       <label className="field">

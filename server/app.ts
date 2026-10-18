@@ -35,6 +35,20 @@ function dashboard(): Dashboard {
   return { ...base, ...schedule };
 }
 
+/**
+ * A plausible race date, or null. Browsers report a date field's value while the year is still being
+ * typed ("0002-02-23"), so anything outside a few years around today is treated as not set.
+ */
+export function validRaceDate(value: unknown, today = localToday()): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const year = Number(value.slice(0, 4));
+  const thisYear = Number(today.slice(0, 4));
+  if (year < thisYear - 1 || year > thisYear + 3) return null;
+  // Round-trip so a day that does not exist (31 February) is rejected rather than rolled over.
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
+}
+
 const wrap =
   (fn: (req: Request, res: Response) => Promise<unknown> | unknown) =>
   (req: Request, res: Response, next: NextFunction) =>
@@ -103,9 +117,7 @@ export function createApp() {
     wrap(async (req, res) => {
       const body = req.body as Partial<Settings>;
       save((db) => {
-        if (body.raceDate !== undefined) {
-          db.settings.raceDate = body.raceDate && /^\d{4}-\d{2}-\d{2}$/.test(body.raceDate) ? body.raceDate : null;
-        }
+        if (body.raceDate !== undefined) db.settings.raceDate = validRaceDate(body.raceDate);
         if (body.weekStartsOn === 0 || body.weekStartsOn === 1) db.settings.weekStartsOn = body.weekStartsOn;
       });
       await saved(res);
