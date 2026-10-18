@@ -1,3 +1,5 @@
+import type { Target } from "./targets.ts";
+
 export type WorkoutStatus = "planned" | "optional";
 
 export interface Workout {
@@ -77,6 +79,7 @@ export type ResolvedState = "done" | "skipped" | "missed" | "current" | "upcomin
 
 export interface ResolvedWorkout extends Workout {
   weekStart: string | null;
+  target: Target | null;
   state: ResolvedState;
   activity: Activity | null;
   matchedBy: "auto" | "manual" | "logged" | null;

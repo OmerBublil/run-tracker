@@ -1,4 +1,5 @@
 import { resultOf } from "../../shared/format.ts";
+import { checkTarget } from "../../shared/targets.ts";
 import type { Activity, Dashboard, ResolvedWorkout, WeekInfo } from "../../shared/types.ts";
 import type { LogPatch } from "../api.ts";
 import { activityLabel, daysUntil, km, weekRange } from "../workout-view.ts";
@@ -13,6 +14,8 @@ export function Overview({ data }: { data: Dashboard }) {
   const raceIn = data.settings.raceDate ? daysUntil(data.settings.raceDate) : null;
   const pct = required.length ? Math.round((requiredDone / required.length) * 100) : 0;
   const lastWeek = data.workouts.at(-1)?.week ?? 0;
+  const checks = done.map((w) => checkTarget(w.target, resultOf(w))).filter((c) => c != null);
+  const onTarget = checks.filter((c) => c.verdict !== "short").length;
 
   return (
     <section className="overview" aria-label="סיכום">
@@ -51,6 +54,11 @@ export function Overview({ data }: { data: Dashboard }) {
         <span className="stat-sub">
           {done.length} ריצות · עקביות {pastRequired ? Math.round((requiredDone / pastRequired) * 100) : 100}%
         </span>
+        {checks.length > 0 && (
+          <span className="stat-sub">
+            {onTarget} מתוך {checks.length} הגיעו ליעד
+          </span>
+        )}
       </div>
     </section>
   );

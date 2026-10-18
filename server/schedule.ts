@@ -6,6 +6,7 @@ import type {
   Settings,
   WorkoutLog,
 } from "../shared/types.ts";
+import { targetOf } from "../shared/targets.ts";
 import { addDays, startOfWeek } from "./dates.ts";
 
 export interface ScheduleInput {
@@ -94,6 +95,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
     return {
       ...w,
       weekStart: ws,
+      target: targetOf(w.description),
       state,
       activity: match?.activity ?? null,
       matchedBy: match ? match.by : log.manual ? "logged" : null,

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { resultOf } from "../../shared/format.ts";
+import { checkTarget, type Target, type TargetCheck } from "../../shared/targets.ts";
 import type { Activity, Plan, ResolvedWorkout } from "../../shared/types.ts";
 import type { LogPatch } from "../api.ts";
 import {
@@ -37,7 +38,10 @@ export function WorkoutCard({ workout: w, hrZone, linkable, onLog }: Props) {
             ריצה {w.index} · {KIND_LABEL[kind]}
             {optional && <span className="tag tag-optional">אופציונלי</span>}
           </h4>
-          <p className="workout-type">{w.type}</p>
+          <p className="workout-type">
+            {w.type}
+            {w.target && <span className="target-chip">יעד {targetText(w.target)}</span>}
+          </p>
         </div>
         <span className={`state-chip chip-${w.state}`}>
           {w.state === "done" && result ? weekdayDate(result.date) : STATE_LABEL[w.state]}
@@ -50,7 +54,15 @@ export function WorkoutCard({ workout: w, hrZone, linkable, onLog }: Props) {
         ))}
       </ol>
 
-      {result && <ResultStats result={result} hrZone={kind === "quality" ? null : hrZone} source={w.matchedBy} activity={w.activity} />}
+      {result && (
+        <ResultStats
+          result={result}
+          check={checkTarget(w.target, result)}
+          hrZone={kind === "quality" ? null : hrZone}
+          source={w.matchedBy}
+          activity={w.activity}
+        />
+      )}
 
       {w.log.effort != null || w.log.notes ? (
         <p className="log-line">
@@ -162,14 +174,35 @@ export function WorkoutCard({ workout: w, hrZone, linkable, onLog }: Props) {
   );
 }
 
+function targetText(t: Target): string {
+  return t.km != null ? `${km(t.km)} ק״מ` : `כ-${Math.round(t.minutes)} דק׳`;
+}
+
+const VERDICT: Record<TargetCheck["verdict"], { text: string; tone: string }> = {
+  hit: { text: "עמד ביעד", tone: "good" },
+  short: { text: "קצר מהיעד", tone: "warn" },
+  over: { text: "מעבר ליעד", tone: "calm" },
+};
+
+function TargetLine({ check }: { check: TargetCheck }) {
+  const v = VERDICT[check.verdict];
+  const fmt = (n: number) => (check.unit === "km" ? `${km(n)} ק״מ` : `${Math.round(n)} דק׳`);
+  return (
+    <p className={`target-line tone-${v.tone}`}>
+      <strong>{v.text}</strong> · {fmt(check.actual)} מתוך {fmt(check.goal)}
+    </p>
+  );
+}
+
 interface ResultStatsProps {
   result: NonNullable<ReturnType<typeof resultOf>>;
+  check: TargetCheck | null;
   hrZone: Plan["hrZone"];
   source: ResolvedWorkout["matchedBy"];
   activity: Activity | null;
 }
 
-function ResultStats({ result, hrZone, source, activity }: ResultStatsProps) {
+function ResultStats({ result, check, hrZone, source, activity }: ResultStatsProps) {
   let zone: { text: string; tone: string } | null = null;
   if (hrZone && result.avgHr != null) {
     if (result.avgHr > hrZone.max) zone = { text: "מעל Zone 2", tone: "warn" };
@@ -178,6 +211,7 @@ function ResultStats({ result, hrZone, source, activity }: ResultStatsProps) {
   }
   return (
     <div className="result">
+      {check && <TargetLine check={check} />}
       <dl className="stats">
         <div>
           <dt>מרחק</dt>

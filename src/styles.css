@@ -998,3 +998,32 @@ code {
     transition: none !important;
   }
 }
+
+/* Targets */
+
+.target-chip {
+  display: inline-block;
+  margin-inline-start: 0.4rem;
+  padding: 0 0.45rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--kind) 14%, transparent);
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.target-line {
+  margin: 0 0 0.45rem;
+  padding-block-end: 0.45rem;
+  border-block-end: 1px dashed var(--line);
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.tone-good strong {
+  color: var(--good);
+}
+.tone-warn strong {
+  color: var(--warn);
+}
+.tone-calm strong {
+  color: var(--calm);
+}
