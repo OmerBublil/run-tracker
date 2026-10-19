@@ -43,18 +43,32 @@ describe("resolveSchedule", () => {
     expect(planStart(plan, { ...settings, weekStartsOn: 1 })).toBe("2026-11-02");
   });
 
-  it("drops the optional workout first when there are fewer runs", () => {
+  it("fills workouts strictly in order, optional ones included", () => {
+    // The real case: a run on the Saturday before week 1 and one on Monday of week 1.
+    const r = resolveSchedule({
+      plan,
+      settings,
+      logs: {},
+      today: "2026-11-02",
+      activities: [run(2, "2026-11-02T07:12:00"), run(1, "2026-10-31T19:03:00")],
+    });
+    const byId = Object.fromEntries(r.workouts.map((w) => [w.id, w]));
+    expect(byId["w1-1"].activity?.id).toBe(1);
+    expect(byId["w1-2"].activity?.id).toBe(2); // optional, but next in line
+    expect(byId["w1-3"].state).toBe("current");
+  });
+
+  it("leaves the last workouts of a finished week missed when runs were fewer", () => {
     const r = resolveSchedule({
       plan,
       settings,
       logs: {},
       today: "2026-11-09",
-      activities: [run(2, "2026-11-05T07:00:00"), run(1, "2026-11-02T07:00:00")],
+      activities: [run(1, "2026-11-02T07:00:00"), run(2, "2026-11-05T07:00:00")],
     });
     const byId = Object.fromEntries(r.workouts.map((w) => [w.id, w]));
-    expect(byId["w1-1"].activity?.id).toBe(1);
-    expect(byId["w1-2"].state).toBe("missed");
-    expect(byId["w1-3"].activity?.id).toBe(2);
+    expect([byId["w1-1"].activity?.id, byId["w1-2"].activity?.id]).toEqual([1, 2]);
+    expect(byId["w1-3"].state).toBe("missed");
     expect(byId["w2-1"].state).toBe("current");
     expect(r.currentWeek).toBe(2);
   });

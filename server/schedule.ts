@@ -49,9 +49,9 @@ export const isAccidental = (a: Activity) => a.distanceM < 500 || a.movingS < 24
 
 /**
  * Pairs runs with workouts. Pins win; then, per week, the week's remaining runs fill the
- * week's remaining workouts in order. With fewer runs than workouts, optional workouts are
- * dropped first, so two runs in a 1-2(optional)-3 week land on workouts 1 and 3. Week 1 also takes
- * runs from the few days before it starts (EARLY_START_DAYS).
+ * week's remaining workouts strictly in order: the first run is run 1, the second run 2, and so on,
+ * optional workouts included. (Skipping ahead, e.g. to the long run, is a manual link.) Week 1
+ * also takes runs from the few days before it starts (EARLY_START_DAYS).
  */
 export function resolveSchedule({ plan, settings, activities, logs, today }: ScheduleInput): ScheduleResult {
   const start = planStart(plan, settings);
@@ -79,7 +79,7 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
       const runs = real
         .filter((a) => !used.has(a.id) && day(a) >= from && day(a) < to)
         .sort((a, b) => a.startLocal.localeCompare(b.startLocal));
-      let open = plan.workouts
+      const open = plan.workouts
         .filter((w) => w.week === week && !assigned.has(w.id))
         .filter((w) => {
           const log = logs[w.id] ?? {};
@@ -87,10 +87,6 @@ export function resolveSchedule({ plan, settings, activities, logs, today }: Sch
         })
         .sort((a, b) => a.index - b.index);
 
-      let extra = open.length - runs.length;
-      if (extra > 0) {
-        open = open.filter((w) => !(w.status === "optional" && extra-- > 0));
-      }
       runs.slice(0, open.length).forEach((activity, i) => {
         assigned.set(open[i].id, { activity, by: "auto" });
         used.add(activity.id);

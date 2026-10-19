@@ -113,6 +113,13 @@ export function needingDebrief(d: Dashboard, today: string): ResolvedWorkout[] {
  * promise (callers usually do not wait for it). Listeners hear about the final version only.
  */
 export function writeDebriefs(d: Dashboard, today: string): { written: Debrief[]; refined: Promise<void> } {
+  // A run that moved to another workout (re-matched or linked by hand) takes its summary with it.
+  const owner = new Map(d.workouts.filter((w) => w.activity).map((w) => [w.activity!.id, w.id]));
+  save((db) => {
+    for (const [id, debrief] of Object.entries(db.debriefs)) {
+      if (owner.get(debrief.activityId) !== id) delete db.debriefs[id];
+    }
+  });
   const written: Debrief[] = [];
   for (const w of needingDebrief(d, today)) {
     const debrief: Debrief = { workoutId: w.id, activityId: w.activity!.id, text: autoDebrief(w, d), source: "auto", at: new Date().toISOString() };

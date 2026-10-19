@@ -75,6 +75,16 @@ describe("writeDebriefs", () => {
     expect(writeDebriefs(dashboard(), "2026-10-18").written).toEqual([]);
   });
 
+  it("moves a summary when its run is matched to another workout", () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    save((db) => {
+      db.debriefs = { "w1-3": { workoutId: "w1-3", activityId: 501, text: "old", source: "auto", at: new Date().toISOString() } };
+    });
+    const { written } = writeDebriefs(dashboard(), "2026-10-18");
+    expect(Object.keys(load().debriefs)).toEqual(["w1-1"]);
+    expect(written.map((d) => d.workoutId)).toEqual(["w1-1"]);
+  });
+
   it("skips runs that are old by the time they first sync", () => {
     expect(writeDebriefs(dashboard(), "2026-11-30").written).toEqual([]);
   });
