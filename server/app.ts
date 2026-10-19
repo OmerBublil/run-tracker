@@ -23,7 +23,9 @@ export function withEdits(plan: Plan, edits: Record<string, PlanEdit>): Plan {
   return {
     ...plan,
     workouts: plan.workouts.map((w) =>
-      edits[w.id] ? { ...w, description: edits[w.id].description, originalDescription: w.description } : w,
+      edits[w.id]
+        ? { ...w, description: edits[w.id].description, originalDescription: w.description, editReason: edits[w.id].reason }
+        : w,
     ),
   };
 }
@@ -233,6 +235,31 @@ export function createApp() {
         const next: WorkoutLog = { ...db.logs[req.params.id], ...patch };
         if (unpin) delete next.activityId;
         db.logs[req.params.id] = next;
+      });
+      await saved(res);
+    }),
+  );
+
+  // Edit a workout's text by hand; the uploaded plan keeps the original (see withEdits).
+  app.put(
+    "/api/plan/edits/:id",
+    wrap(async (req, res) => {
+      const { description, reason } = (req.body ?? {}) as { description?: unknown; reason?: unknown };
+      const text = typeof description === "string" ? description.trim() : "";
+      if (!text || text.length > 600) {
+        res.status(400).json({ error: "הטקסט של האימון ריק או ארוך מדי." });
+        return;
+      }
+      if (!load().plan?.workouts.some((w) => w.id === req.params.id)) {
+        res.status(404).json({ error: "אין אימון כזה בתוכנית." });
+        return;
+      }
+      save((db) => {
+        db.planEdits[req.params.id] = {
+          description: text,
+          reason: typeof reason === "string" && reason.trim() ? reason.trim() : "נערך ידנית",
+          at: new Date().toISOString(),
+        };
       });
       await saved(res);
     }),

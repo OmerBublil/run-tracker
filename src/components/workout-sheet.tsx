@@ -27,11 +27,13 @@ interface Props {
   onLog: (id: string, patch: LogPatch) => Promise<void>;
   /** Undo an approved coach change to this workout. */
   onRevert: (id: string) => Promise<void>;
+  /** Replace the workout's text by hand. */
+  onEdit: (id: string, description: string) => Promise<void>;
   onClose: () => void;
 }
 
 /** A workout's details, results and logging, sliding up from the bottom on a phone. */
-export function WorkoutSheet({ workout, data, onLog, onRevert, onClose }: Props) {
+export function WorkoutSheet({ workout, data, onLog, onRevert, onEdit, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -60,6 +62,7 @@ export function WorkoutSheet({ workout, data, onLog, onRevert, onClose }: Props)
           linkable={linkableFor(workout, data)}
           onLog={(patch) => onLog(workout.id, patch)}
           onRevert={() => onRevert(workout.id)}
+          onEdit={(text) => onEdit(workout.id, text)}
           onClose={onClose}
         />
       )}
@@ -88,11 +91,13 @@ interface BodyProps {
   linkable: Activity[];
   onLog: (patch: LogPatch) => Promise<void>;
   onRevert: () => Promise<void>;
+  onEdit: (description: string) => Promise<void>;
   onClose: () => void;
 }
 
-function SheetBody({ w, data, hrZone, linkable, onLog, onRevert, onClose }: BodyProps) {
+function SheetBody({ w, data, hrZone, linkable, onLog, onRevert, onEdit, onClose }: BodyProps) {
   const [editingManual, setEditingManual] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   const kind = kindOf(w);
   const result = resultOf(w);
 
@@ -137,11 +142,42 @@ function SheetBody({ w, data, hrZone, linkable, onLog, onRevert, onClose }: Body
       <RunAnalysis workout={w} hrZone={hrZone} />
 
       <section className="sheet-section" aria-labelledby="sheet-steps">
-        <h3 id="sheet-steps">מה עושים</h3>
+        <div className="steps-head">
+          <h3 id="sheet-steps">מה עושים</h3>
+          {draft == null && (
+            <button type="button" className="btn ghost small" onClick={() => setDraft(w.description)}>
+              עריכת האימון
+            </button>
+          )}
+        </div>
+        {draft != null && (
+          <form
+            className="edit-workout"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (draft.trim() && draft.trim() !== w.description) void onEdit(draft.trim()).then(() => setDraft(null));
+              else setDraft(null);
+            }}
+          >
+            <label className="field">
+              <span>השלבים מופרדים בחץ →, למשל: 5 דק׳ הליכה → 6 פעמים: 3 דק׳ ריצה קלה + 2 דק׳ הליכה → 5 דק׳ הליכה</span>
+              <textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            </label>
+            <div className="manual-actions">
+              <button type="submit" className="btn primary">
+                שמירה
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setDraft(null)}>
+                ביטול
+              </button>
+            </div>
+          </form>
+        )}
         {w.originalDescription != null && (
           <div className="edited-note">
             <p>
-              <strong>שונה לפי הצעת המאמן.</strong> בתוכנית המקורית: {w.originalDescription}
+              <strong>{w.editReason && w.editReason !== "נערך ידנית" ? `שונה לפי הצעת המאמן (${w.editReason}).` : "נערך ידנית."}</strong>{" "}
+              בתוכנית המקורית: {w.originalDescription}
             </p>
             <button type="button" className="btn ghost small" onClick={() => void onRevert()}>
               חזרה לתוכנית המקורית

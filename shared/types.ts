@@ -14,8 +14,10 @@ export interface Workout {
   intensity: string;
   rule: string;
   status: WorkoutStatus;
-  /** Set when the coach's change was approved: the plan's own text, before the change. */
+  /** Set when the workout was changed (by the coach or by hand): the plan's own text, before the change. */
   originalDescription?: string | null;
+  /** Why it was changed. */
+  editReason?: string | null;
 }
 
 export interface PlanEdit {
@@ -93,6 +95,8 @@ export interface Activity {
   segments?: Segment[] | null;
   /** The activity thinned to one point every 10 s, for drawing. */
   series?: Series | null;
+  /** Which version of the detection produced `segments` (see ANALYSIS_VERSION). */
+  analysisVersion?: number;
 }
 
 export interface ManualResult {

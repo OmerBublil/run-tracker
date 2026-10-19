@@ -192,6 +192,7 @@ export function App() {
         data={data}
         onLog={onLog}
         onRevert={(id) => run(() => coachApi.revertEdit(id))}
+        onEdit={(id, text) => run(() => coachApi.editWorkout(id, text))}
         onClose={() => setOpenId(null)}
       />
 

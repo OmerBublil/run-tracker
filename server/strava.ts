@@ -1,5 +1,5 @@
 import { buildHistogram } from "../shared/heart-rate.ts";
-import { detectSegments, toSeries } from "../shared/segments.ts";
+import { ANALYSIS_VERSION, detectSegments, toSeries } from "../shared/segments.ts";
 import type { Activity } from "../shared/types.ts";
 import { load, save, type StravaTokens } from "./store.ts";
 
@@ -157,15 +157,15 @@ interface StreamSet {
 }
 
 /** What the streams of one activity are boiled down to; null fields mean "fetched, not available". */
-export function analyseStreams(streams: StreamSet): Pick<Activity, "hrHistogram" | "segments" | "series"> {
+export function analyseStreams(streams: StreamSet): Pick<Activity, "hrHistogram" | "segments" | "series" | "analysisVersion"> {
   const time = streams.time?.data;
   const hr = streams.heartrate?.data ?? null;
   const velocity = streams.velocity_smooth?.data;
   const distance = streams.distance?.data;
   const histogram = time && hr ? buildHistogram(time, hr) : null;
-  if (!time || !velocity || !distance) return { hrHistogram: histogram, segments: null, series: null };
+  if (!time || !velocity || !distance) return { hrHistogram: histogram, segments: null, series: null, analysisVersion: ANALYSIS_VERSION };
   const s = { time, velocity, distance, heartrate: hr };
-  return { hrHistogram: histogram, segments: detectSegments(s), series: toSeries(s) };
+  return { hrHistogram: histogram, segments: detectSegments(s), series: toSeries(s), analysisVersion: ANALYSIS_VERSION };
 }
 
 /**
@@ -174,7 +174,8 @@ export function analyseStreams(streams: StreamSet): Pick<Activity, "hrHistogram"
  */
 async function fetchStreams(token: string) {
   const pending = Object.values(load().activities)
-    .filter((a) => a.segments === undefined)
+    // New runs, and runs analysed by an older version of the detection.
+    .filter((a) => a.segments === undefined || (a.segments !== null && (a.analysisVersion ?? 1) < ANALYSIS_VERSION))
     .sort((a, b) => b.startLocal.localeCompare(a.startLocal))
     .slice(0, STREAMS_PER_SYNC);
   for (const a of pending) {
@@ -183,7 +184,7 @@ async function fetchStreams(token: string) {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 429 || revoked(res)) break; // rate limited or revoked: stop here
-    let result: ReturnType<typeof analyseStreams> = { hrHistogram: null, segments: null, series: null };
+    let result: ReturnType<typeof analyseStreams> = { hrHistogram: null, segments: null, series: null, analysisVersion: ANALYSIS_VERSION };
     if (res.ok) result = analyseStreams((await res.json()) as StreamSet);
     else if (res.status !== 404) continue; // transient error: try again next sync
     save((db) => {

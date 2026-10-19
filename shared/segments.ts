@@ -33,6 +33,13 @@ const SMOOTH_S = 12; // half-window of the speed smoothing
 const MIN_SEGMENT_S = 30; // shorter stretches are noise (traffic light, GPS jitter)
 const MIN_GAP_KMH = 1.2; // cluster centres closer than this: no walk/run pattern
 const SERIES_STEP_S = 10;
+/** Bumped whenever detection changes, so runs analysed by an older version are fetched again. */
+export const ANALYSIS_VERSION = 2;
+/** Running and walking stretches shorter than these are checked against heart rate. */
+const SHORT_RUN_S = 90;
+const SHORT_WALK_S = 60;
+/** Heart rate trails effort; look this far past a stretch to see its effect. */
+const HR_LAG_S = 40;
 /** Used when a run has no walking at all (or only walking) to decide which one it is. */
 const RUN_ABOVE_KMH = 6.3;
 
@@ -115,6 +122,7 @@ export function detectSegments(s: Streams): Segment[] {
   }
 
   const hr = s.heartrate ?? null;
+  if (hr) stretches = refineWithHeartRate(stretches, time, hr);
   return stretches.map((x, i) => {
     const endIdx = i < stretches.length - 1 ? stretches[i + 1].from : x.to;
     const rates = hr ? hr.slice(x.from, endIdx + 1).filter((v) => v > 0) : [];
@@ -127,6 +135,61 @@ export function detectSegments(s: Streams): Segment[] {
       maxHr: rates.length ? Math.max(...rates) : null,
     };
   });
+}
+
+type Stretch = { kind: Segment["kind"]; from: number; to: number };
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * Speed alone is fooled by GPS: a jump at the start, or a moment of jogging to cross a street, looks
+ * like running. Heart rate tells the truth a little later. A short "run" whose heart rate never climbs
+ * toward running levels becomes walking; a short "walk" between runs where it never drops becomes
+ * part of the run. Long stretches set what running and walking heart rates look like for this run.
+ */
+export function refineWithHeartRate(stretches: Stretch[], time: number[], hr: number[]): Stretch[] {
+  const seconds = (x: Stretch) => time[x.to] - time[x.from];
+  const rates = (x: Stretch, extraS: number) => {
+    const until = time[x.to] + extraS;
+    const out: number[] = [];
+    for (let i = x.from; i < time.length && time[i] <= until; i++) if (hr[i] > 0) out.push(hr[i]);
+    return out;
+  };
+  const avg = (x: Stretch) => {
+    const r = rates(x, 0);
+    return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null;
+  };
+  const typical = (kind: Segment["kind"], minS: number) =>
+    stretches.filter((x) => x.kind === kind && seconds(x) >= minS).map(avg).filter((v): v is number => v != null);
+  const runs = typical("run", SHORT_RUN_S);
+  const walks = typical("walk", SHORT_WALK_S);
+  if (!runs.length || !walks.length) return stretches;
+  const runHr = median(runs);
+  const walkHr = median(walks);
+  if (runHr - walkHr < 8) return stretches; // heart rate does not separate the two in this run
+
+  const relabelled = stretches.map((x, i) => {
+    if (x.kind === "run" && seconds(x) < SHORT_RUN_S) {
+      const r = rates(x, HR_LAG_S);
+      if (r.length && Math.max(...r) < walkHr + 0.4 * (runHr - walkHr)) return { ...x, kind: "walk" as const };
+    }
+    const between = i > 0 && i < stretches.length - 1;
+    if (x.kind === "walk" && between && seconds(x) < SHORT_WALK_S) {
+      const r = rates(x, HR_LAG_S);
+      if (r.length && Math.min(...r) > runHr - 0.4 * (runHr - walkHr)) return { ...x, kind: "run" as const };
+    }
+    return x;
+  });
+  return relabelled.reduce<Stretch[]>((acc, cur) => {
+    const last = acc.at(-1);
+    if (last && last.kind === cur.kind) last.to = Math.max(last.to, cur.to);
+    else acc.push({ ...cur });
+    return acc;
+  }, []);
 }
 
 /** Thins the streams to one point every SERIES_STEP_S seconds (averaged) for drawing. */

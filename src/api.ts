@@ -92,6 +92,8 @@ export const coachApi = {
       method: "POST",
     }),
   revertEdit: (workoutId: string) => call<Dashboard>(`/plan/edits/${workoutId}`, { method: "DELETE" }),
+  editWorkout: (workoutId: string, description: string) =>
+    call<Dashboard>(`/plan/edits/${workoutId}`, json("PUT", { description, reason: "נערך ידנית" })),
 };
 
 export const STRAVA_CONNECT_URL = "/api/strava/connect";

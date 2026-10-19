@@ -62,6 +62,26 @@ describe("detectSegments", () => {
     expect(runs[0].avgHr).toBeGreaterThan(140);
   });
 
+  it("does not take a GPS jump at the start for running when heart rate stays low", () => {
+    // Speed jumps around for the first 40 s while the heart rate sits at walking level.
+    const s = stream([[40, 8.6], [260, 5.4], [180, 7.8], [120, 5.5], [180, 7.8], [120, 5.5], [180, 7.8], [300, 5.3]]);
+    s.heartrate = s.heartrate!.map((h, i) => (i < 300 ? 108 + i / 30 : h)); // the start stays at walking level, as on 19.10
+    expect(detectSegments(s).map((x) => x.kind)).toEqual(["walk", "run", "walk", "run", "walk", "run", "walk"]);
+  });
+
+  it("keeps short fast intervals that do raise the heart rate", () => {
+    const s = stream([[300, 5.5], [60, 9], [120, 5.5], [60, 9], [120, 5.5], [60, 9], [300, 5.5]]);
+    // Make the long walks and a long run set the typical rates: walking ~125, running ~165.
+    s.heartrate = s.heartrate!.map((h, i) => {
+      const t = s.time[i];
+      const inRep = [300, 480, 660].some((st) => t >= st && t < st + 60);
+      const after = [300, 480, 660].some((st) => t >= st + 60 && t < st + 90);
+      return inRep ? 150 + Math.min(20, (t % 60) / 2) : after ? 160 : h;
+    });
+    const kinds = detectSegments(s).map((x) => x.kind);
+    expect(kinds.filter((k) => k === "run")).toHaveLength(3);
+  });
+
   it("calls a steady run with no walking a single run", () => {
     expect(detectSegments(stream([[1500, 8.2]])).map((x) => x.kind)).toEqual(["run"]);
   });
