@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { addDays, localToday } from "./dates.ts";
-import { load, save, secret } from "./store.ts";
+import { globalSecret, load, loadGlobal, peekUser, runAs, save, saveGlobal, userIds } from "./store.ts";
 import * as strava from "./strava.ts";
 
 /**
@@ -20,7 +20,7 @@ interface StravaEvent {
 }
 
 const DEBOUNCE_MS = Number(process.env.WEBHOOK_DEBOUNCE_MS ?? 15_000);
-let timer: ReturnType<typeof setTimeout> | null = null;
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
 let afterSync: (() => Promise<void>) | null = null;
 
 /** What to run after a webhook-triggered sync (summaries, notifications); set by the app. */
@@ -28,12 +28,12 @@ export function onWebhookSync(fn: () => Promise<void>) {
   afterSync = fn;
 }
 
-/** Several events in a row (a run uploaded, then renamed) become one sync. */
-function scheduleSync() {
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => {
-    timer = null;
-    void (async () => {
+/** Several events in a row (a run uploaded, then renamed) become one sync, per runner. */
+function scheduleSync(runner: string) {
+  clearTimeout(timers.get(runner));
+  timers.set(runner, setTimeout(() => {
+    timers.delete(runner);
+    void runAs(runner, async () => {
       try {
         const db = load();
         const { planStart } = await import("./schedule.ts");
@@ -43,14 +43,14 @@ function scheduleSync() {
       } catch (e) {
         console.error("webhook sync:", (e as Error).message);
       }
-    })();
-  }, DEBOUNCE_MS);
+    });
+  }, DEBOUNCE_MS));
 }
 
 /** GET: Strava checks the address when the subscription is created. */
 export function verify(req: Request, res: Response) {
   const q = req.query as Record<string, string | undefined>;
-  if (q["hub.mode"] === "subscribe" && q["hub.verify_token"] === secret("webhookVerifyToken") && q["hub.challenge"]) {
+  if (q["hub.mode"] === "subscribe" && q["hub.verify_token"] === globalSecret("webhookVerifyToken") && q["hub.challenge"]) {
     res.json({ "hub.challenge": q["hub.challenge"] });
     return;
   }
@@ -61,22 +61,29 @@ export function verify(req: Request, res: Response) {
 export function receive(req: Request, res: Response) {
   res.status(200).json({ ok: true });
   const e = (req.body ?? {}) as StravaEvent;
-  const { strava: s } = load();
-  if (!s.tokens || !s.subscriptionId || e.subscription_id !== s.subscriptionId) return;
-  if (s.athleteId != null && e.owner_id !== s.athleteId) return;
+  const subscription = loadGlobal().stravaSubscriptionId;
+  if (!subscription || e.subscription_id !== subscription || typeof e.owner_id !== "number") return;
+  // The athlete id says whose run this is.
+  const runner = userIds().find((id) => {
+    const s = peekUser(id)?.strava;
+    return s?.tokens && s.athleteId === e.owner_id;
+  });
+  if (!runner) return;
 
-  if (e.object_type === "athlete" && e.updates?.authorized === "false") {
-    strava.disconnect();
-    return;
-  }
-  if (e.object_type !== "activity" || typeof e.object_id !== "number") return;
-  if (e.aspect_type === "delete") {
-    save((db) => {
-      delete db.activities[String(e.object_id)];
-    });
-    return;
-  }
-  scheduleSync();
+  runAs(runner, () => {
+    if (e.object_type === "athlete" && e.updates?.authorized === "false") {
+      strava.disconnect();
+      return;
+    }
+    if (e.object_type !== "activity" || typeof e.object_id !== "number") return;
+    if (e.aspect_type === "delete") {
+      save((db) => {
+        delete db.activities[String(e.object_id)];
+      });
+      return;
+    }
+    scheduleSync(runner);
+  });
 }
 
 async function stravaForm(method: string, path: string, body?: Record<string, string>): Promise<unknown> {
@@ -115,8 +122,8 @@ export async function status(req: Request): Promise<WebhookStatus> {
   }
   const subs = (await stravaForm("GET", "/push_subscriptions")) as { id: number; callback_url: string }[];
   const mine = subs.find((s) => s.callback_url === base.callbackUrl);
-  save((db) => {
-    db.strava.subscriptionId = mine?.id ?? null;
+  saveGlobal((g) => {
+    g.stravaSubscriptionId = mine?.id ?? null;
   });
   return { ...base, available: true, enabled: Boolean(mine), reason: subs.length && !mine ? "לאפליקציית ה-API יש כבר מנוי לכתובת אחרת." : null };
 }
@@ -135,19 +142,19 @@ export async function enable(req: Request): Promise<WebhookStatus> {
   // Strava calls verify() before this returns, with the token we pass here.
   const created = (await stravaForm("POST", "/push_subscriptions", {
     callback_url: current.callbackUrl,
-    verify_token: secret("webhookVerifyToken"),
+    verify_token: globalSecret("webhookVerifyToken"),
   })) as { id: number };
-  save((db) => {
-    db.strava.subscriptionId = created.id;
+  saveGlobal((g) => {
+    g.stravaSubscriptionId = created.id;
   });
   return { ...current, enabled: true, reason: null };
 }
 
 export async function disable(req: Request): Promise<WebhookStatus> {
-  const id = load().strava.subscriptionId;
+  const id = loadGlobal().stravaSubscriptionId;
   if (id) await stravaForm("DELETE", `/push_subscriptions/${id}`);
-  save((db) => {
-    db.strava.subscriptionId = null;
+  saveGlobal((g) => {
+    g.stravaSubscriptionId = null;
   });
   return status(req);
 }

@@ -138,6 +138,12 @@ export function App() {
     location.hash = "plan";
   };
 
+  const logout = () =>
+    void api.logout().then(() => {
+      setData(null);
+      setNeedsLogin(true);
+    }, fail);
+
   if (needsLogin) {
     return <LoginScreen onSuccess={() => void refresh()} />;
   }
@@ -148,7 +154,7 @@ export function App() {
     return (
       <>
         {error && <ErrorNote message={error} />}
-        <UploadScreen onFile={onFile} />
+        <UploadScreen onFile={onFile} user={data.user} onLogout={logout} />
       </>
     );
   }
@@ -172,15 +178,7 @@ export function App() {
             onFile={onFile}
             onDisconnect={() => void run(api.disconnect)}
             onRemovePlan={() => void run(api.removePlan)}
-            onLogout={
-              data.authRequired
-                ? () =>
-                    void api.logout().then(() => {
-                      setData(null);
-                      setNeedsLogin(true);
-                    }, fail)
-                : null
-            }
+            onLogout={logout}
           />
         )}
       </main>

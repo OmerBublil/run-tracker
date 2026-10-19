@@ -17,16 +17,23 @@ rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 
 const now = new Date().toISOString();
+
+/** One owner account, "demo"; the recorder signs in as it with a session cookie (see record.ts). */
+function writeRunner(db: object) {
+  const account = { id: "demo", name: "Omer", email: "demo@example.com", passwordHash: "none", owner: true, createdAt: now };
+  writeFileSync(join(dir, "global.json"), JSON.stringify({ accounts: [account], invites: [], secrets: {}, stravaSubscriptionId: null }));
+  mkdirSync(join(dir, "users"), { recursive: true });
+  writeFileSync(join(dir, "users", "demo.json"), JSON.stringify(db));
+}
 const strava = {
   tokens: { accessToken: "demo", refreshToken: "demo", expiresAt: Math.floor(Date.now() / 1000) + 86_400 },
   athleteName: "Omer",
   lastSyncAt: now,
   athleteId: 1,
-  subscriptionId: null,
 };
 
 if (process.argv.includes("--empty")) {
-  writeFileSync(join(dir, "db.json"), JSON.stringify({ strava }));
+  writeRunner({ strava });
   process.exit(0);
 }
 
@@ -140,8 +147,5 @@ for (let i = 14; i >= 0; i--) {
       : { date, hrv: Math.round(55 + 4 * rand()), restingHr: Math.round(55 + rand()), sleepHours: Math.round((7.2 + 0.6 * rand()) * 10) / 10 };
 }
 
-writeFileSync(
-  join(dir, "db.json"),
-  JSON.stringify({ plan, settings, logs, activities, strava, planEdits: {}, coach: null, secrets: {}, readiness, debriefs, pushSubscriptions: [] }),
-);
+writeRunner({ plan, settings, logs, activities, strava, planEdits: {}, coach: null, secrets: {}, readiness, debriefs, pushSubscriptions: [] });
 console.log(`demo data: week 1 ${week1}, race ${raceDate}, ${Object.keys(activities).length} runs`);

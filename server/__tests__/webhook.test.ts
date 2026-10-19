@@ -8,10 +8,9 @@ process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "run-tracker-webhook-"));
 process.env.STRAVA_CLIENT_ID = "1";
 process.env.STRAVA_CLIENT_SECRET = "s";
 process.env.WEBHOOK_DEBOUNCE_MS = "20";
-delete process.env.APP_PASSWORD;
 
 const { createApp } = await import("../app.ts");
-const { load, save, secret } = await import("../store.ts");
+const { globalSecret, load, runAs, save, saveGlobal } = await import("../store.ts");
 
 let base = "";
 let close = () => {};
@@ -40,8 +39,11 @@ afterAll(() => {
 });
 beforeEach(() => {
   stravaListCalls = 0;
+  saveGlobal((g) => {
+    g.stravaSubscriptionId = 7;
+  });
   save((db) => {
-    db.strava = { tokens: { accessToken: "t", refreshToken: "r", expiresAt: Date.now() / 1000 + 3600 }, athleteName: "x", lastSyncAt: null, athleteId: 42, subscriptionId: 7 };
+    db.strava = { tokens: { accessToken: "t", refreshToken: "r", expiresAt: Date.now() / 1000 + 3600 }, athleteName: "x", lastSyncAt: null, athleteId: 42 };
     db.activities = { "900": { id: 900, name: "a", sportType: "Run", startLocal: "2026-10-20T07:00:00", distanceM: 4000, movingS: 1800, elapsedS: 1800, avgHr: null, maxHr: null } };
   });
 });
@@ -52,7 +54,7 @@ const settle = () => new Promise((r) => setTimeout(r, 150));
 
 describe("webhook verification", () => {
   it("echoes the challenge only with the right token", async () => {
-    const good = await realFetch(`${base}/api/strava/webhook?hub.mode=subscribe&hub.challenge=abc&hub.verify_token=${secret("webhookVerifyToken")}`);
+    const good = await realFetch(`${base}/api/strava/webhook?hub.mode=subscribe&hub.challenge=abc&hub.verify_token=${globalSecret("webhookVerifyToken")}`);
     expect(await good.json()).toEqual({ "hub.challenge": "abc" });
     const bad = await realFetch(`${base}/api/strava/webhook?hub.mode=subscribe&hub.challenge=abc&hub.verify_token=nope`);
     expect(bad.status).toBe(403);
@@ -78,6 +80,20 @@ describe("webhook events", () => {
     await post({ object_type: "activity", aspect_type: "update", object_id: 901, owner_id: 42, subscription_id: 7 });
     await settle();
     expect(stravaListCalls).toBe(1);
+  });
+
+  it("routes an event to the runner whose athlete it is, and only to them", async () => {
+    runAs("friend", () =>
+      save((db) => {
+        db.strava = { tokens: { accessToken: "f", refreshToken: "f", expiresAt: Date.now() / 1000 + 3600 }, athleteName: "f", lastSyncAt: null, athleteId: 99 };
+        db.activities = { "950": { id: 950, name: "f", sportType: "Run", startLocal: "2026-10-20T07:00:00", distanceM: 4000, movingS: 1800, elapsedS: 1800, avgHr: null, maxHr: null } };
+      }),
+    );
+    await post({ object_type: "activity", aspect_type: "delete", object_id: 950, owner_id: 99, subscription_id: 7 });
+    await post({ object_type: "activity", aspect_type: "delete", object_id: 900, owner_id: 99, subscription_id: 7 });
+    await settle();
+    expect(runAs("friend", () => load().activities["950"])).toBeUndefined();
+    expect(load().activities["900"]).toBeDefined(); // the default runner's run is untouched
   });
 
   it("disconnects when the athlete revokes access", async () => {

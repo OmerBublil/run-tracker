@@ -1,6 +1,6 @@
 import type { CoachProposal, CoachView, Dashboard, Settings, WorkoutLog } from "../shared/types.ts";
 
-/** The server wants the password (APP_PASSWORD is set and there is no valid session). */
+/** The server wants a sign-in (no valid session cookie). */
 export class AuthError extends Error {}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -24,11 +24,29 @@ export interface WebhookStatus {
   reason: string | null;
 }
 
+export interface SessionInfo {
+  user: { id: string; name: string; email: string; owner: boolean } | null;
+  setupNeeded: boolean;
+  setupCodeRequired: boolean;
+  inviteValid: boolean | null;
+}
+
+export interface InviteList {
+  invites: { code: string; url: string; createdAt: string; usedBy: string | null }[];
+  runners: { name: string; email: string; owner: boolean; createdAt: string }[];
+}
+
 export type LogPatch = Partial<WorkoutLog> & { unpin?: boolean };
 
 export const api = {
   dashboard: () => call<Dashboard>("/dashboard"),
-  login: (password: string) => call<{ ok: true }>("/login", json("POST", { password })),
+  session: (invite: string | null) => call<SessionInfo>(`/session${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`),
+  login: (email: string, password: string) => call<{ ok: true }>("/login", json("POST", { email, password })),
+  setup: (body: { name: string; email: string; password: string; code: string }) => call<{ ok: true }>("/auth/setup", json("POST", body)),
+  register: (body: { name: string; email: string; password: string; invite: string }) => call<{ ok: true }>("/auth/register", json("POST", body)),
+  invites: () => call<InviteList>("/invites"),
+  createInvite: () => call<InviteList>("/invites", { method: "POST" }),
+  deleteInvite: (code: string) => call<InviteList>(`/invites/${code}`, { method: "DELETE" }),
   logout: () => call<{ ok: true }>("/logout", { method: "POST" }),
   uploadPlan: (file: File) =>
     call<Dashboard>("/plan", {

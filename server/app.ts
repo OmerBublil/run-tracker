@@ -5,7 +5,21 @@ import Anthropic from "@anthropic-ai/sdk";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { assessReadiness, looseNumber, sleepHours } from "../shared/readiness.ts";
 import type { Dashboard, Plan, PlanEdit, Settings, WorkoutLog } from "../shared/types.ts";
-import { authRequired, isAuthenticated, login, logout, requireSession, sameToken } from "./auth.ts";
+import {
+  createInvite,
+  deleteInvite,
+  isOwner,
+  listInvites,
+  login,
+  logout,
+  publicUser,
+  register,
+  requireOwner,
+  sameToken,
+  session,
+  setup,
+  withRunner,
+} from "./auth.ts";
 import { coachConfigured, coachTurn, coachView, decideProposal, resetCoach, type CoachEvent } from "./coach.ts";
 import { addDays, localToday } from "./dates.ts";
 import { exportWorkbook } from "./export.ts";
@@ -15,8 +29,19 @@ import { buildCalendar } from "./calendar.ts";
 import { onDebrief, writeDebriefs } from "./debrief.ts";
 import * as push from "./push.ts";
 import * as webhook from "./webhook.ts";
-import { flushStore, load, save, secret } from "./store.ts";
+import { currentUserId, flushStore, load, loadGlobal, peekUser, runAs, save, secret, userIds } from "./store.ts";
 import * as strava from "./strava.ts";
+
+/** Questions a day for invited runners (the owner is not capped). */
+const COACH_DAILY_LIMIT = Number(process.env.COACH_DAILY_LIMIT ?? 30);
+
+/** The runner whose token (calendar feed or Shortcut) this is. */
+function runnerByToken(name: string, token: string): string | null {
+  return userIds().find((id) => {
+    const stored = peekUser(id)?.secrets[name];
+    return stored != null && sameToken(token, stored);
+  }) ?? null;
+}
 
 /** The plan with approved coach changes in place; each changed workout keeps its original text. */
 export function withEdits(plan: Plan, edits: Record<string, PlanEdit>): Plan {
@@ -36,7 +61,10 @@ export function dashboard(): Dashboard {
   const base = {
     plan,
     settings: db.settings,
-    authRequired: authRequired(),
+    user: (() => {
+      const a = loadGlobal().accounts.find((x) => x.id === currentUserId());
+      return a ? publicUser(a) : null;
+    })(),
     readiness: assessReadiness(Object.values(db.readiness), localToday()),
     debriefs: db.debriefs,
     strava: {
@@ -111,27 +139,40 @@ export function createApp() {
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
-  app.get("/api/session", (req, res) => {
-    res.json({ required: authRequired(), authenticated: isAuthenticated(req) });
-  });
-  // Calendar apps cannot log in, so the feed is guarded by a secret token in its address instead.
+  app.get("/api/session", session);
+  app.post("/api/auth/setup", setup);
+  app.post("/api/auth/register", register);
+  app.post("/api/login", login);
+  app.post("/api/logout", logout);
+
+  // Calendar apps cannot log in, so the feed is guarded by a secret token in its address instead,
+  // and that token also says whose plan it is.
   app.get("/api/calendar/:token.ics", (req, res) => {
-    if (!sameToken(req.params.token, secret("feedToken"))) {
+    const runner = runnerByToken("feedToken", req.params.token);
+    if (!runner) {
       res.status(404).send("Not found");
       return;
     }
-    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache");
-    res.send(buildCalendar(dashboard(), `${req.protocol}://${req.get("host")}/`));
+    runAs(runner, () => {
+      res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache");
+      res.send(buildCalendar(dashboard(), `${req.protocol}://${req.get("host")}/`));
+    });
   });
   // The iPhone Shortcut posts this morning's Apple Health numbers here; it cannot log in either.
   app.post(
     "/api/readiness/:token",
     wrap(async (req, res) => {
-      if (!sameToken(req.params.token, secret("ingestToken"))) {
+      const runner = runnerByToken("ingestToken", req.params.token);
+      if (!runner) {
         res.status(404).json({ error: "Not found" });
         return;
       }
+      await runAs(runner, () => saveReadiness(req, res));
+    }),
+  );
+  async function saveReadiness(req: Request, res: Response) {
+    {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : localToday();
       const entry = {
@@ -151,8 +192,8 @@ export function createApp() {
       });
       await flushStore();
       res.json({ ok: true, saved: entry });
-    }),
-  );
+    }
+  }
   // Strava's webhook calls arrive without a session (see webhook.ts for what is checked instead).
   app.get("/api/strava/webhook", webhook.verify);
   app.post("/api/strava/webhook", webhook.receive);
@@ -162,9 +203,19 @@ export function createApp() {
     await refined;
     await flushStore();
   });
-  app.post("/api/login", login);
-  app.post("/api/logout", logout);
-  app.use("/api", requireSession);
+  app.use("/api", withRunner);
+
+  // --- Invites (owner only) ----------------------------------------------------------------
+
+  app.get("/api/invites", requireOwner, listInvites);
+  app.post("/api/invites", requireOwner, wrap(async (req, res) => {
+    createInvite(req, res);
+    await flushStore();
+  }));
+  app.delete("/api/invites/:code", requireOwner, wrap(async (req, res) => {
+    deleteInvite(req, res);
+    await flushStore();
+  }));
 
   app.get("/api/dashboard", (_req, res) => {
     res.json(dashboard());
@@ -281,7 +332,7 @@ export function createApp() {
     res.json(coachView());
   });
 
-  let coachBusy = false;
+  const coachBusy = new Set<string>();
   app.post("/api/coach/messages", async (req, res) => {
     const text = String((req.body as { text?: unknown })?.text ?? "").trim();
     if (!coachConfigured()) {
@@ -292,11 +343,22 @@ export function createApp() {
       res.status(400).json({ error: "ההודעה ריקה או ארוכה מדי." });
       return;
     }
-    if (coachBusy) {
+    const runner = currentUserId()!;
+    if (coachBusy.has(runner)) {
       res.status(409).json({ error: "המאמן עוד עונה על ההודעה הקודמת." });
       return;
     }
-    coachBusy = true;
+    // Invited runners share the owner's API key, so their questions are capped per day.
+    const usage = load().coachUsage;
+    const used = usage?.date === localToday() ? usage.count : 0;
+    if (!isOwner() && used >= COACH_DAILY_LIMIT) {
+      res.status(429).json({ error: `הגעת למכסה של ${COACH_DAILY_LIMIT} שאלות למאמן היום. אפשר להמשיך מחר.` });
+      return;
+    }
+    save((db) => {
+      db.coachUsage = { date: localToday(), count: used + 1 };
+    });
+    coachBusy.add(runner);
     // Server-sent events: the answer arrives as it is written.
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -311,7 +373,7 @@ export function createApp() {
       console.error("coach:", err);
       send("error", { message: coachErrorMessage(err) });
     } finally {
-      coachBusy = false;
+      coachBusy.delete(runner);
       res.end();
     }
   });
@@ -344,7 +406,8 @@ export function createApp() {
 
   // --- Strava -------------------------------------------------------------------------------
 
-  const pendingStates = new Set<string>();
+  /** OAuth state -> the runner who started connecting, so a callback cannot land on someone else. */
+  const pendingStates = new Map<string, string>();
 
   app.get("/api/strava/connect", (req, res) => {
     if (!strava.isConfigured()) {
@@ -352,7 +415,7 @@ export function createApp() {
       return;
     }
     const state = randomBytes(16).toString("hex");
-    pendingStates.add(state);
+    pendingStates.set(state, currentUserId()!);
     res.redirect(strava.authorizeUrl(state, `${req.protocol}://${req.get("host")}`));
   });
 
@@ -360,7 +423,9 @@ export function createApp() {
     "/api/strava/callback",
     wrap(async (req, res) => {
       const { code, state, error, scope } = req.query as Record<string, string | undefined>;
-      if (error || !code || !state || !pendingStates.delete(state)) {
+      const startedBy = state ? pendingStates.get(state) : undefined;
+      if (state) pendingStates.delete(state);
+      if (error || !code || !state || startedBy !== currentUserId()) {
         res.redirect("/?strava=denied");
         return;
       }
@@ -429,6 +494,7 @@ export function createApp() {
   );
   app.post(
     "/api/strava/webhook/:action",
+    requireOwner,
     wrap(async (req, res) => {
       const action = req.params.action;
       if (action !== "enable" && action !== "disable") {

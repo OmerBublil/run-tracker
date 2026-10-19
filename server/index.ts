@@ -4,12 +4,11 @@ import { networkInterfaces } from "node:os";
 try {
   process.loadEnvFile();
 } catch {
-  // no .env: Strava stays unconfigured and the app has no password
+  // no .env: Strava and the coach stay unconfigured
 }
 
 const { createApp } = await import("./app.ts");
 const { closeStore, initStore } = await import("./store.ts");
-const { authRequired } = await import("./auth.ts");
 const strava = await import("./strava.ts");
 
 const storage = await initStore();
@@ -32,8 +31,8 @@ const server = app.listen(port, () => {
   if (process.env.NODE_ENV === "production" && !hosted) {
     for (const ip of lanAddresses()) console.log(`From your phone on the same Wi-Fi: http://${ip}:${port}`);
   }
-  if (!authRequired()) {
-    console.log(hosted ? "WARNING: APP_PASSWORD is not set, so anyone with the address can open the app." : "No APP_PASSWORD: the app is open (fine on your own computer).");
+  if (hosted && !process.env.SETUP_CODE?.trim()) {
+    console.log("WARNING: SETUP_CODE is not set; until the first account exists, anyone with the address could create it.");
   }
   if (!strava.isConfigured()) console.log("Strava not configured: set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET.");
 });

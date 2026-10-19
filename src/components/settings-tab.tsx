@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { DEFAULT_RUN_DAYS, type Dashboard, type Settings } from "../../shared/types.ts";
 import { api, EXPORT_URL, STRAVA_CONNECT_URL, type WebhookStatus } from "../api.ts";
+import { AccountSection } from "./account.tsx";
 import { Notifications } from "./notifications.tsx";
 
 export function PlanDropzone({ onFile, compact = false }: { onFile: (file: File) => void; compact?: boolean }) {
@@ -41,7 +42,15 @@ export function PlanDropzone({ onFile, compact = false }: { onFile: (file: File)
   );
 }
 
-export function UploadScreen({ onFile }: { onFile: (file: File) => void }) {
+export function UploadScreen({
+  onFile,
+  user,
+  onLogout,
+}: {
+  onFile: (file: File) => void;
+  user: Dashboard["user"];
+  onLogout: () => void;
+}) {
   return (
     <main className="welcome">
       <div className="welcome-card">
@@ -52,6 +61,14 @@ export function UploadScreen({ onFile }: { onFile: (file: File) => void }) {
           השבוע.
         </p>
         <PlanDropzone onFile={onFile} />
+        {user && (
+          <p className="welcome-account">
+            מחובר/ת בתור {user.name} ·{" "}
+            <button type="button" className="text-btn" onClick={onLogout}>
+              יציאה
+            </button>
+          </p>
+        )}
       </div>
     </main>
   );
@@ -230,8 +247,7 @@ interface SettingsProps {
   onFile: (file: File) => void;
   onDisconnect: () => void;
   onRemovePlan: () => void;
-  /** Present only when the server has a password. */
-  onLogout: (() => void) | null;
+  onLogout: () => void;
 }
 
 export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePlan, onLogout }: SettingsProps) {
@@ -286,11 +302,7 @@ export function SettingsTab({ data, onSettings, onFile, onDisconnect, onRemovePl
         </p>
       </section>
 
-      {onLogout && (
-        <button type="button" className="btn ghost block" onClick={onLogout}>
-          יציאה מהמכשיר הזה
-        </button>
-      )}
+      <AccountSection data={data} onLogout={onLogout} />
 
       <p className="disclaimer">זו תוכנית התחלתית ולא מרשם רפואי. בכאב חריג, סחרחורת או כאב בחזה עוצרים ומתייעצים.</p>
     </>

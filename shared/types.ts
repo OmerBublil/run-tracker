@@ -152,8 +152,8 @@ export const EARLY_START_DAYS = 3;
 export interface Dashboard {
   plan: Plan | null;
   settings: Settings;
-  /** True when the server has APP_PASSWORD set, so the app can offer to sign out. */
-  authRequired: boolean;
+  /** The signed-in runner. */
+  user: { id: string; name: string; email: string; owner: boolean } | null;
   /** This morning's readiness, when the Shortcut has sent today's numbers. */
   readiness: ReadinessAssessment | null;
   /** Post-run summaries by workout id. */

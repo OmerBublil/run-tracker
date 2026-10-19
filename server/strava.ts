@@ -124,6 +124,16 @@ export function toActivity(a: StravaActivity): Activity {
 /** Pulls every run since `afterDay` and upserts it. Returns how many runs were seen. */
 export async function syncActivities(afterDay: string): Promise<number> {
   const token = await accessToken();
+  // Webhook events are routed by athlete id; connections made before it was kept learn it here.
+  if (load().strava.athleteId == null) {
+    const res = await fetch(`${API}/athlete`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok) {
+      const me = (await res.json()) as { id?: number };
+      save((db) => {
+        db.strava.athleteId = me.id ?? null;
+      });
+    }
+  }
   const after = Math.floor(Date.parse(`${afterDay}T00:00:00Z`) / 1000) - 86_400;
   const runs: Activity[] = [];
   for (let page = 1; page < 20; page++) {
@@ -196,6 +206,6 @@ async function fetchStreams(token: string) {
 
 export function disconnect() {
   save((db) => {
-    db.strava = { tokens: null, athleteName: null, lastSyncAt: null, athleteId: null, subscriptionId: db.strava.subscriptionId ?? null };
+    db.strava = { tokens: null, athleteName: null, lastSyncAt: null, athleteId: null };
   });
 }

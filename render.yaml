@@ -16,10 +16,10 @@ services:
       # "Today" (current week, readiness, run days) follows Israel time, not the server's UTC.
       - key: TZ
         value: Asia/Jerusalem
-      # The password for opening the app. Pick a long one; the phone remembers it.
-      - key: APP_PASSWORD
+      # Asked for once, on the screen that creates the first (owner) account. Anything long and random.
+      - key: SETUP_CODE
         sync: false
-      # Signs the login cookie. Generated once by Render; nothing to fill in.
+      # Signs the login cookies. Generated once by Render; nothing to fill in.
       - key: SESSION_SECRET
         generateValue: true
       # Neon connection string (postgresql://…?sslmode=require). The free web service has no disk.
@@ -28,6 +28,9 @@ services:
       # Anthropic API key for the coach tab (Claude). Optional: without it the tab shows how to set it up.
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Coach questions per day for each invited runner (the owner has no limit); they cost API credit.
+      - key: COACH_DAILY_LIMIT
+        value: "30"
       - key: STRAVA_CLIENT_ID
         sync: false
       - key: STRAVA_CLIENT_SECRET

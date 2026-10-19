@@ -22,7 +22,7 @@ describe("buildCalendar", () => {
   const d = {
     plan,
     settings,
-    authRequired: false,
+    user: null,
     readiness: null,
     debriefs: {},
     strava: { configured: false, connected: false, athleteName: null, lastSyncAt: null },

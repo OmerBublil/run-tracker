@@ -1,5 +1,5 @@
 import webpush from "web-push";
-import { load, save } from "./store.ts";
+import { load, loadGlobal, save, saveGlobal } from "./store.ts";
 
 /**
  * Web Push: a notification on the phone when a run's summary is ready. On an iPhone this needs the
@@ -16,13 +16,14 @@ export interface StoredSubscription {
 const SUBJECT = process.env.VAPID_SUBJECT ?? "https://github.com/omerbublil3107/run-tracker";
 
 function vapid() {
-  let publicKey = load().secrets.vapidPublic;
-  let privateKey = load().secrets.vapidPrivate;
+  // One key pair for the whole server; subscriptions are per runner.
+  let publicKey = loadGlobal().secrets.vapidPublic;
+  let privateKey = loadGlobal().secrets.vapidPrivate;
   if (!publicKey || !privateKey) {
     ({ publicKey, privateKey } = webpush.generateVAPIDKeys());
-    save((db) => {
-      db.secrets.vapidPublic = publicKey;
-      db.secrets.vapidPrivate = privateKey;
+    saveGlobal((g) => {
+      g.secrets.vapidPublic = publicKey;
+      g.secrets.vapidPrivate = privateKey;
     });
   }
   return { subject: SUBJECT, publicKey, privateKey };

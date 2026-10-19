@@ -7,6 +7,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFil
 import http from "node:http";
 import { extname, join } from "node:path";
 import { chromium, type Frame, type Page } from "playwright-core";
+import { createSession } from "../server/auth.ts";
 import { ROADMAP, SCENES, type Scene } from "./scenes.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -14,6 +15,8 @@ const OUT = join(import.meta.dirname, "out");
 const FRAMES = join(OUT, "frames");
 const timing: Record<string, number[]> = JSON.parse(readFileSync(join(OUT, "narration", "timing.json"), "utf8")).timing;
 
+const SESSION_SECRET = "demo-video-session-key";
+process.env.SESSION_SECRET = SESSION_SECRET;
 const APP = "http://localhost:4210";
 const EMPTY = "http://localhost:4211";
 const STAGE = "http://localhost:4212";
@@ -298,7 +301,7 @@ async function main() {
   const empty = join(OUT, "empty-data");
   await new Promise((r) => spawn("npx", ["tsx", "video/demo-data.ts", data], { cwd: ROOT, stdio: "inherit" }).on("exit", r));
   await new Promise((r) => spawn("npx", ["tsx", "video/demo-data.ts", empty, "--empty"], { cwd: ROOT, stdio: "inherit" }).on("exit", r));
-  const db = JSON.parse(readFileSync(join(data, "db.json"), "utf8"));
+  const db = JSON.parse(readFileSync(join(data, "users", "demo.json"), "utf8"));
   RACE_DATE = db.settings.raceDate;
   DEBRIEF = db.debriefs["w5-3"].text;
   for (const w of db.plan.weeks.slice(0, 14)) {
@@ -306,7 +309,7 @@ async function main() {
     COLD_ROWS.push([String(w.week), w.goal, run(1), run(2), run(3)]);
   }
 
-  const env = { NODE_ENV: "production", STRAVA_CLIENT_ID: "demo", STRAVA_CLIENT_SECRET: "demo", ANTHROPIC_API_KEY: "demo", ANTHROPIC_BASE_URL: "http://localhost:4299", APP_PASSWORD: "" };
+  const env = { NODE_ENV: "production", STRAVA_CLIENT_ID: "demo", STRAVA_CLIENT_SECRET: "demo", ANTHROPIC_API_KEY: "demo", ANTHROPIC_BASE_URL: "http://localhost:4299", SESSION_SECRET };
   start("npx", ["tsx", "server/index.ts"], { ...env, PORT: "4210", DATA_DIR: data });
   start("npx", ["tsx", "server/index.ts"], { ...env, PORT: "4211", DATA_DIR: empty });
   start("node", ["video/mock-claude.mjs"], {});
@@ -319,6 +322,8 @@ async function main() {
   await context.addInitScript(() => {
     (globalThis as unknown as { __name: (f: unknown) => unknown }).__name = (f) => f;
   });
+  // Both demo servers share the session key and the "demo" account, so one cookie signs in to both.
+  await context.addCookies([{ name: "rt_session", value: createSession("demo"), domain: "localhost", path: "/" }]);
   page = await context.newPage();
   await page.goto(STAGE);
   await page.evaluate(() => document.fonts.ready);
