@@ -1,83 +1,83 @@
-# העלאה לאינטרנט (חינם): Render + Neon
+# Hosting online (free): Render + Neon
 
-כך האפליקציה נפתחת מהאייפון מכל מקום, גם כשהמק כבוי.
+This way the app opens from the iPhone anywhere, even when the Mac is off.
 
-- **Render** מריץ את האפליקציה. בחשבון החינמי אין דיסק קבוע, ולכן הנתונים לא נשמרים שם.
-- **Neon** שומר את הנתונים במסד Postgres חינמי. התוכנית, התיעוד והריצות תופסים פחות ממגה.
+- **Render** runs the app. The free plan has no persistent disk, so the data is not stored there.
+- **Neon** stores the data in a free Postgres database. The plan, the logs and the runs take less than a megabyte.
 
-שני החשבונות חינמיים ולא דורשים כרטיס אשראי. אפשר להירשם לשניהם עם חשבון GitHub.
+Both accounts are free and need no credit card. You can sign up to both with a GitHub account.
 
-> **דבר אחד לדעת:** שירות חינמי ב-Render נרדם אחרי 15 דקות בלי שימוש. הפתיחה הראשונה אחרי שהוא נרדם לוקחת בערך דקה, ואחר כך הכול מהיר.
+> **One thing to know:** a free Render service sleeps after 15 minutes without use. The first visit after it falls asleep takes about a minute; after that everything is fast.
 
-## 1. ‏Neon: מסד הנתונים
+## 1. Neon: the database
 
-1. נרשמים ב-https://neon.com.
-2. יוצרים פרויקט: שם `run-tracker`, ובאזור (Region) בוחרים **Frankfurt**, קרוב לשרת של Render.
-3. ב-**Connect** מעתיקים את ה-connection string. הוא נראה כך:
+1. Sign up at https://neon.com.
+2. Create a project: name it `run-tracker`, and for Region choose **Frankfurt**, close to Render's server.
+3. Under **Connect**, copy the connection string. It looks like this:
    `postgresql://…@ep-….eu-central-1.aws.neon.tech/neondb?sslmode=require`
 
-שומרים אותו בצד לשלב 3. זה בעצם הסיסמה למסד הנתונים, אז לא לשתף אותו.
+Keep it for step 3. It is effectively the database password, so don't share it.
 
-## 2. ‏GitHub: הקוד
+## 2. GitHub: the code
 
-Render מושך את הקוד מ-GitHub. צריך מאגר **פרטי** (private) עם הפרויקט. אם אני יוצר אותו בשבילך, הוא יופיע ב-`github.com/<המשתמש שלך>/run-tracker`.
+Render pulls the code from GitHub. You need a **private** repository with the project, e.g. `github.com/<your-username>/run-tracker`.
 
-## 3. ‏Render: האפליקציה
+## 3. Render: the app
 
-1. נרשמים ב-https://render.com עם GitHub, ומאשרים ל-Render גישה למאגר `run-tracker`.
-2. **New → Blueprint**, ובוחרים את המאגר. Render קורא את `render.yaml` ומבקש למלא:
+1. Sign up at https://render.com with GitHub, and give Render access to the `run-tracker` repository.
+2. **New → Blueprint**, and pick the repository. Render reads `render.yaml` and asks you to fill in:
 
-   | משתנה | מה לשים |
+   | Variable | What to put |
    |---|---|
-   | `SETUP_CODE` | קוד חד-פעמי ליצירת החשבון הראשי. משהו ארוך ואקראי; צריך אותו רק פעם אחת. |
-   | `DATABASE_URL` | ה-connection string משלב 1 |
-   | `STRAVA_CLIENT_ID` | מ-https://www.strava.com/settings/api (אפשר להשאיר ריק ולמלא אחר כך) |
-   | `STRAVA_CLIENT_SECRET` | משם |
+   | `SETUP_CODE` | A one-time code for creating the owner account. Something long and random; it is needed only once. |
+   | `DATABASE_URL` | The connection string from step 1 |
+   | `STRAVA_CLIENT_ID` | From https://www.strava.com/settings/api (can be left empty and filled in later) |
+   | `STRAVA_CLIENT_SECRET` | Same place |
 
-   את `SESSION_SECRET` ממלא Render לבד.
-3. **Apply**. הבנייה הראשונה לוקחת כמה דקות. בסוף מופיעה כתובת כמו `https://run-tracker-ab12.onrender.com`.
+   Render fills in `SESSION_SECRET` by itself.
+3. **Apply**. The first build takes a few minutes. At the end an address appears, like `https://run-tracker-ab12.onrender.com`.
 
-## 4. ‏סטרבה
+## 4. Strava
 
-ב-https://www.strava.com/settings/api, בשדה **Authorization Callback Domain**, מחליפים את `localhost` בדומיין של Render בלבד, בלי `https://`, למשל: `run-tracker-ab12.onrender.com`.
+At https://www.strava.com/settings/api, in **Authorization Callback Domain**, replace `localhost` with the Render domain alone, without `https://`, e.g. `run-tracker-ab12.onrender.com`.
 
-(לסטרבה יש דומיין אחד לכל אפליקציית API. אם תרצה להמשיך לפתח גם מקומית, אפשר ליצור אפליקציית API שנייה בשביל `localhost`.)
+(Strava allows one domain per API app. To keep developing locally as well, create a second API app for `localhost`.)
 
-## 5. ‏באייפון
+## 5. On the iPhone
 
-1. פותחים את כתובת ה-Render בספארי. בפעם הראשונה מופיע **יצירת החשבון הראשי**: שם, מייל, סיסמה ו-`SETUP_CODE`.
-2. שיתוף ← **הוספה למסך הבית**. הטלפון נשאר מחובר חצי שנה.
-3. מעלים את קובץ התוכנית, קובעים תאריך מרוץ ומתחברים לסטרבה, ישר מהטלפון.
+1. Open the Render address in Safari. The first visit shows **create the owner account**: name, email, password and the `SETUP_CODE`.
+2. Share → **Add to Home Screen**. The phone stays logged in for six months.
+3. Upload the plan file, set the race date and connect Strava, all from the phone.
 
-## להזמין חברים
+## Inviting friends
 
-כל מי שמוזמן מקבל חשבון משלו: התוכנית, הריצות, החיבור לסטרבה, המאמן וההתראות נפרדים לגמרי.
+Everyone invited gets their own account: the plan, runs, Strava connection, coach and notifications are fully separate.
 
-1. **סטרבה:** אפליקציית API חדשה מאשרת רק את החשבון של מי שיצר אותה. ב-https://www.strava.com/settings/api מעלים את **Athlete Capacity** ל-10 (בלי בדיקה ובלי המתנה). ליותר מ-10 צריך לבקש אישור מסטרבה.
-2. באפליקציה: הגדרות ← **הזמנת חברים** ← **יצירת קישור הזמנה** ← **שליחה**. כל קישור משמש לאדם אחד.
-3. מי שמקבל את הקישור יוצר חשבון, מעלה את קובץ התוכנית שלו ומתחבר לסטרבה שלו.
+1. **Strava:** a new API app only authorizes the account of whoever created it. At https://www.strava.com/settings/api, raise **Athlete Capacity** to 10 (no review, no waiting). More than 10 needs approval from Strava.
+2. In the app: Settings → **Invite friends** → **Create invite link** → **Send**. Each link is for one person.
+3. Whoever gets the link creates an account, uploads their own plan file and connects their own Strava.
 
-המאמן משתמש במפתח ה-API שלך, ולכן לכל מוזמן יש מגבלה של `COACH_DAILY_LIMIT` שאלות ביום (30 כברירת מחדל).
+The coach uses your API key, so each invited runner is limited to `COACH_DAILY_LIMIT` questions per day (30 by default).
 
-## להעביר את הנתונים מהמק (לא חובה)
+## Moving the data over from the Mac (optional)
 
-אם כבר תיעדת דברים במק, אפשר להעתיק אותם למסד של Neon. זה מחליף את מה שיש שם, כולל החשבונות. אם במק כבר יש חשבון, נכנסים באתר עם אותו מייל וסיסמה; אם עדיין לא, יוצרים באתר את החשבון הראשי והנתונים עוברים אליו:
+If you already logged things on the Mac, you can copy them to the Neon database. This replaces what is there, accounts included. If the Mac already has an account, log in on the site with the same email and password; if not, create the owner account on the site and the data moves to it:
 
 ```bash
 DATABASE_URL='postgresql://…' npm run push-data
 ```
 
-אחר כך ב-Render: **Manual Deploy → Restart service**, כדי שהשרת יקרא את הנתונים.
+Then on Render: **Manual Deploy → Restart service**, so the server reads the data.
 
-## אחרי שהאתר באוויר
+## Once the site is live
 
-- **עדכון מיידי:** בהגדרות ← סטרבה ← "הפעלת עדכון מיידי". סטרבה תודיע על כל ריצה חדשה.
-- **התראות:** פותחים את האפליקציה ממסך הבית באייפון ← הגדרות ← "הפעלת התראות" ← "שליחת התראת בדיקה".
-- **יומן:** הגדרות ← "הרשמה ליומן" (מהאייפון).
-- **מוכנות:** הגדרות ← "נתוני שינה ודופק מהשעון", ובונים את הקיצור לפי ההוראות שם.
+- **Instant updates:** Settings → Strava → "Turn on instant updates". Strava will report every new run.
+- **Notifications:** open the app from the iPhone home screen → Settings → "Turn on notifications" → "Send a test notification".
+- **Calendar:** Settings → "Subscribe to the calendar" (from the iPhone).
+- **Readiness:** Settings → "Sleep and heart-rate data from the watch", and build the Shortcut following the steps there.
 
-השעה בשרת מוגדרת לישראל (`TZ=Asia/Jerusalem` ב-`render.yaml`), כדי ש"היום" יתחלף בחצות שלנו.
+The server clock is set to Israel time (`TZ=Asia/Jerusalem` in `render.yaml`), so "today" rolls over at local midnight.
 
-## עדכונים
+## Updates
 
-כל push ל-`main` בונה ומעלה את האפליקציה מחדש באופן אוטומטי. הנתונים נשמרים ב-Neon, אז שום דבר לא הולך לאיבוד בעדכון.
+Every push to `main` rebuilds and redeploys the app automatically. The data lives in Neon, so nothing is lost on an update.

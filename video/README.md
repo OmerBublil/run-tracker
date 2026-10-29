@@ -1,14 +1,14 @@
-# סרטון הדמו
+# The demo video
 
-הסרטון נוצר מתוך האפליקציה האמיתית, על נתוני הדגמה (לא הנתונים שלך):
+The video is made from the real app, on demo data (not your data):
 
 ```bash
-npx tsx video/narrate.ts   # קריינות: כל משפט בקובץ, בקול Ava של macOS
-npx tsx video/record.ts    # צילום: שרתי הדגמה + Chrome, כ-3.5 דקות בזמן אמת
-npx tsx video/build.ts     # הרכבה: ffmpeg, וידאו + קריינות + מוזיקה
+npx tsx video/narrate.ts   # narration: each sentence in its own file, in the macOS Ava voice
+npx tsx video/record.ts    # recording: demo servers + Chrome, about 3.5 minutes in real time
+npx tsx video/build.ts     # assembly: ffmpeg, video + narration + music
 ```
 
-- התסריט, הכותרות והטקסטים: `video/scenes.ts` (וגרסה קריאה ב-`script.md`).
-- התוצאה: `video/out/Run Tracker demo.mp4`, וגם גרסה בלי מוזיקה.
-- קול טוב יותר: הגדרות מערכת ← נגישות ← תוכן מדובר ← קול המערכת ← ניהול קולות ← להוריד את **Ava (Premium)**, ואז להריץ שוב את שלושת השלבים. הסקריפט בוחר אותו לבד.
-- דרוש: ffmpeg (`brew install ffmpeg`) ו-Google Chrome.
+- The script, titles and text: `video/scenes.ts` (and a readable version in `script.md`).
+- The output: `video/out/Run Tracker demo.mp4`, plus a version without music.
+- A better voice: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → download **Ava (Premium)**, then run the three steps again. The script picks it up on its own.
+- Requires: ffmpeg (`brew install ffmpeg`) and Google Chrome.
